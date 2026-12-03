@@ -15,3 +15,5 @@ const MAX_TIP_OFFSET_RATIO: float = 0.6
 
 ## ショット強度。0.0〜MAX_POWER(1.0 = 100%)。
 var power: float = 0.0
+## 使うキュー(CueType)。初速の出方が変わる。
+var cue_kind: CueType.Kind = CueType.Kind.PLAY

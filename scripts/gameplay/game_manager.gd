@@ -117,6 +117,7 @@ func _respawn_cue_ball() -> void:
 	var pos: Vector2 = _find_free_respawn_position(TableGeometry.get_head_spot(), cue.radius)
 	cue.position = pos
 	cue.velocity = Vector2.ZERO
+	cue.spin = Vector2.ZERO
 	cue.is_pocketed = false
 
 

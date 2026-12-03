@@ -30,7 +30,12 @@ const CUE_ELEVATION_DEG: float = 3.0
 const CUE_FADE_START: float = 18.0
 const CUE_FADE_END: float = 55.0
 ## 構えている間(SHOOT を押す前)のキューのワイヤーフレーム表示。
-const CUE_WIRE_COLOR: Color = Color(0.3, 0.92, 1.0, 1.0)
+## ワイヤーフレームのキューの色(キューの種類ごと)。PLAY=水色、BREAK=橙、JUMP=紫。
+const CUE_WIRE_COLORS: Dictionary = {
+	CueType.Kind.PLAY: Color(0.3, 0.92, 1.0, 1.0),
+	CueType.Kind.BREAK: Color(1.0, 0.55, 0.25, 1.0),
+	CueType.Kind.JUMP: Color(0.75, 0.5, 1.0, 1.0),
+}
 ## ワイヤーフレームの縦の線の本数(周方向)。
 const CUE_WIRE_SIDES: int = 6
 ## 照準線の点線(px)。
@@ -53,6 +58,10 @@ var _cue_body: Node3D = null
 var _cue_materials: Array[StandardMaterial3D] = []
 var _cue_solid: Node3D = null
 var _cue_wire: MeshInstance3D = null
+var _cue_wire_material: StandardMaterial3D = null
+## _cue_materials(実体のキューの部位)と同じ順の、色の部位名。
+var _cue_part_keys: Array[String] = []
+var _cue_kind: CueType.Kind = CueType.Kind.PLAY
 var _guide_mesh: ImmediateMesh = ImmediateMesh.new()
 var _guide_material: StandardMaterial3D = null
 var _ghost: MeshInstance3D = null
@@ -122,6 +131,20 @@ func set_cue_state(
 	_tip_distance = tip_distance
 	_dissolve = clampf(dissolve, 0.0, 1.0)
 	_spin = spin
+
+
+## キューの種類(色が変わる。ワイヤーフレームの色も種類ごと)。
+func set_cue_kind(kind: CueType.Kind) -> void:
+	if kind == _cue_kind:
+		return
+	_cue_kind = kind
+	var colors: Dictionary = CueRenderer.colors_for(kind)
+	for i in range(_cue_materials.size()):
+		var alpha: float = _cue_materials[i].albedo_color.a
+		var color: Color = colors[_cue_part_keys[i]]
+		color.a = alpha
+		_cue_materials[i].albedo_color = color
+	_cue_wire_material.albedo_color = CUE_WIRE_COLORS[kind]
 
 
 ## 見下ろす角度を変える(↑↓キー)。
@@ -265,16 +288,17 @@ func _build_cue() -> void:
 	_cue_body.add_child(_cue_solid)
 	_build_cue_wire()
 	var length: float = TableGeometry.get_cue_length()
-	var c: Dictionary = CueRenderer.COLORS
+	var c: Dictionary = CueRenderer.colors_for(_cue_kind)
+	# [始まり, 終わり, 色の部位名]。色はキューの種類で差し替える(set_cue_kind)
 	var parts: Array = [
-		[0.0, CueRenderer.PART_TIP_END, c["tip"]],
-		[CueRenderer.PART_TIP_END, CueRenderer.PART_FERRULE_END, c["ferrule"]],
-		[CueRenderer.PART_FERRULE_END, CueRenderer.PART_SHAFT_END, c["shaft_gloss"]],
-		[CueRenderer.PART_SHAFT_END, CueRenderer.PART_JOINT_END, c["joint_ring"]],
-		[CueRenderer.PART_JOINT_END, CueRenderer.PART_FOREARM_END, c["forearm"]],
-		[CueRenderer.PART_FOREARM_END, CueRenderer.PART_GRIP_END, c["lattice_dark"]],
-		[CueRenderer.PART_GRIP_END, CueRenderer.PART_SLEEVE_END, c["butt_sleeve"]],
-		[CueRenderer.PART_SLEEVE_END, 1.0, c["bumper"]],
+		[0.0, CueRenderer.PART_TIP_END, "tip"],
+		[CueRenderer.PART_TIP_END, CueRenderer.PART_FERRULE_END, "ferrule"],
+		[CueRenderer.PART_FERRULE_END, CueRenderer.PART_SHAFT_END, "shaft_gloss"],
+		[CueRenderer.PART_SHAFT_END, CueRenderer.PART_JOINT_END, "joint_ring"],
+		[CueRenderer.PART_JOINT_END, CueRenderer.PART_FOREARM_END, "forearm"],
+		[CueRenderer.PART_FOREARM_END, CueRenderer.PART_GRIP_END, "lattice_dark"],
+		[CueRenderer.PART_GRIP_END, CueRenderer.PART_SLEEVE_END, "butt_sleeve"],
+		[CueRenderer.PART_SLEEVE_END, 1.0, "bumper"],
 	]
 	for part in parts:
 		var t0: float = part[0]
@@ -286,7 +310,8 @@ func _build_cue() -> void:
 		mesh.height = maxf((t1 - t0) * length, 0.1)
 		mesh.radial_segments = 10
 		mesh.rings = 1
-		var material: StandardMaterial3D = _material(part[2])
+		var material: StandardMaterial3D = _material(c[part[2]])
+		_cue_part_keys.append(part[2])
 		material.roughness = 0.45
 		material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
 		material.distance_fade_min_distance = CUE_FADE_START
@@ -326,7 +351,8 @@ func _build_cue_wire() -> void:
 		var dir: Vector2 = Vector2(cos(a), sin(a))
 		st.add_vertex(Vector3(dir.x * tip_w, dir.y * tip_w, 0.0))
 		st.add_vertex(Vector3(dir.x * butt_w, dir.y * butt_w, length))
-	var material: StandardMaterial3D = _material(CUE_WIRE_COLOR, true)
+	var material: StandardMaterial3D = _material(CUE_WIRE_COLORS[_cue_kind], true)
+	_cue_wire_material = material
 	material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
 	material.distance_fade_min_distance = CUE_FADE_START
 	material.distance_fade_max_distance = CUE_FADE_END

@@ -15,7 +15,7 @@ const MAX_STEPS_PER_FRAME: int = 8
 ## 1サブステップで1球が動く最大距離(ボール半径に対する比)。すり抜け防止と、衝突位置の精度のため。
 ## 小さいほど照準線の予測と実際の衝突のずれが減る(0.5 だと的球の向きが数度ずれる)。
 const MAX_MOVE_RATIO: float = 0.1
-const MAX_SUBSTEPS: int = 16
+const MAX_SUBSTEPS: int = 24  # ブレイクキューの最高速(約1200px/s)でも MAX_MOVE_RATIO を守れる数
 ## 保険の判定: 落ちる深さに、さらにこれだけ外へ出たら落ちた扱いにする(px)。
 const OUT_OF_FIELD_EXTRA: float = 4.0
 
@@ -45,9 +45,9 @@ func _process(delta: float) -> void:
 
 ## 固定時間 dt だけ進める。速いボールがすり抜けないよう内部で分割する。
 func step(dt: float) -> void:
-	var max_speed: float = _get_max_speed()
-	if max_speed <= 0.0:
+	if not is_any_moving():
 		return
+	var max_speed: float = _get_max_speed()
 	var max_move: float = TableGeometry.BALL_RADIUS * MAX_MOVE_RATIO
 	var substeps: int = clampi(ceili(max_speed * dt / max_move), 1, MAX_SUBSTEPS)
 	var sub_dt: float = dt / float(substeps)
@@ -62,17 +62,19 @@ func get_ball(ball_id: int) -> BallState:
 	return null
 
 
-## 指定ボールの速度を設定する(ショットの初速付与など。呼び出すのはShot Controller側)。
-func set_ball_velocity(ball_id: int, velocity: Vector2) -> void:
+## 指定ボールの速度と回転を設定する(ショットの初速付与など。呼び出すのはShot Controller側)。
+## spin は縦回転(BallState.spin、px/s)。
+func set_ball_velocity(ball_id: int, velocity: Vector2, spin: Vector2 = Vector2.ZERO) -> void:
 	var state: BallState = get_ball(ball_id)
 	if state != null and not state.is_pocketed:
 		state.velocity = velocity
+		state.spin = spin
 
 
-## 盤上に動いているボールがあるか。
+## 盤上に動いている(または回転が残っている)ボールがあるか。
 func is_any_moving() -> bool:
 	for state in balls:
-		if not state.is_pocketed and state.velocity != Vector2.ZERO:
+		if not state.is_pocketed and (state.velocity != Vector2.ZERO or state.spin != Vector2.ZERO):
 			return true
 	return false
 
@@ -86,12 +88,11 @@ func _get_max_speed() -> float:
 
 
 func _substep(sub_dt: float) -> void:
-	# 1. 移動(転がり回転も更新する)
+	# 1. 移動(向きは回転 spin の分だけ回す。転がっていれば移動量と同じ)
 	for state in balls:
 		if not state.is_pocketed:
-			var move: Vector2 = state.velocity * sub_dt
-			state.position += move
-			BallRotation.roll(state, move)
+			state.position += state.velocity * sub_dt
+			BallRotation.roll(state, state.spin * sub_dt)
 	# 2. ボール同士の衝突(同一サブステップ内の複数接触を安定順序で処理・通知する)
 	_resolve_ball_collisions()
 	# 3. ポケット判定(クッションより先に行う。口の線を十分に越えたボールは落ちる)
@@ -103,7 +104,7 @@ func _substep(sub_dt: float) -> void:
 		if not state.is_pocketed:
 			CushionCollision.resolve(state, _rails, TableGeometry.PLAYFIELD_SIZE)
 			_check_out_of_field(state)
-	# 5. 摩擦
+	# 5. 摩擦(滑り → 転がり)
 	for state in balls:
 		if not state.is_pocketed:
 			FrictionModel.apply(state, sub_dt)
@@ -159,6 +160,7 @@ func _check_pocket(state: BallState) -> void:
 		if pocket.is_dropped(state.position):
 			state.is_pocketed = true
 			state.velocity = Vector2.ZERO
+			state.spin = Vector2.ZERO
 			ball_pocketed.emit(state.ball_id)
 			return
 
@@ -172,4 +174,5 @@ func _check_out_of_field(state: BallState) -> void:
 			or state.position.y < -margin or state.position.y > size.y + margin:
 		state.is_pocketed = true
 		state.velocity = Vector2.ZERO
+		state.spin = Vector2.ZERO
 		ball_pocketed.emit(state.ball_id)

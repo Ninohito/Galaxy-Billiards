@@ -34,7 +34,7 @@
 - ポケット進入は `BilliardPhysicsWorld.ball_pocketed` シグナルで通知するだけ。合法性判定はRule Managerの仕事。
 
 ## 表示(Milestone 2 追加分)
-- ボールは球面を1ピクセルずつサンプリングして描画し、`BallState.orientation` に従って数字・ストライプ・目印が回転する。回転は現状「滑らず転がる」前提(`ball_rotation.gd`)。撞点による回転はPhase 3で置き換える。
+- ボールは球面を1ピクセルずつサンプリングして描画し、`BallState.orientation` に従って数字・ストライプ・目印が回転する。向きは回転(`BallState.spin`)の分だけ回る(`ball_rotation.gd`)。滑っている間は移動と回転がずれて見える。
 - ポケットはツノ(ジョー)つき。形は `rail_geometry.gd` が `table_geometry.gd` の数値から組み立て、物理と描画が共有する(見た目と当たり判定が一致)。
 - UIモジュールの配色は緑背景+黄色文字(SF的な雰囲気)。数字タグ(`ball_selection_tag.gd`)とUIブロックで共通。
 - 的球の番号タグはホバー表示(`ball_hover.gd`)。旧 `ball_selector.gd`(クリック選択)は廃止済み。
@@ -45,7 +45,7 @@
 - 打てる状態は `GameManager.can_shoot()`(ボール停止中かつ手球が盤上)。全ボール停止で自動的に打てる状態へ戻る。
 - AIMは台の上でカーソルに追従し、クリックで固定/解除、固定中はホイールで0.5度ずつ微調整。照準線と最初の衝突点は `shot_prediction.gd`(幾何計算のみ)で求め、`aiming_guide.gd` が表示する。
 - 的球の数字は、カーソルが重なっている間だけ球の少し上に表示する(`ball_hover.gd` + `ball_selection_tag.gd`)。
-- SPINは現状、簡易な円の入力のみ。撞点は物理にまだ反映しない(Milestone 3b-2 で縦回転のみ導入予定。横回転・スロー・スクワートは入れない)。
+- SPINは円の入力。物理に反映するのは縦(Y)だけ(Milestone 3b-2)。横(X)はキューの見た目にだけ使い、横回転・スロー・スクワートは入れない。
 - 簡易リセットは R キー(正式なリセットはMilestone 5)。
 
 ## 仕様変更(ユーザー指示)
@@ -61,10 +61,28 @@
 - 照準線の予測(`shot_prediction.gd`)は、壁は直線として扱う簡易版で、ツノは考慮しない。
 - パワーゲージ(`power_gauge.gd`): 0→200%が約0.7秒(速さは0%で毎秒140%、200%で490%)。おおよそのパワーしか狙えない難しさにしている。
 
+## Milestone 3b-2: 縦回転の物理(ユーザー指示: 縦回転のみ)
+- 回転は `BallState.spin`(Vector2、px/s)=「回転による接点の速さ」。`spin == velocity` で自然な転がり、0 で無回転、逆向きで引き。横回転(ひねり)は持たない。
+- 撞点: `ShotController.spin_for()` で spin = 初速 × 5/2 × (spin_y × `MAX_TIP_OFFSET_RATIO`)。撞点Y = +0.67 付近(半径の2/5の高さ)で自然な転がり。
+- 摩擦(`friction_model.gd`): 滑り(velocity ≠ spin)の間は `SLIDING_DECELERATION`(400px/s²、暫定)、回転はその5/2倍で変わる。滑りが無くなると転がり(`ROLLING_DECELERATION` 90px/s²)。
+  - このため無回転で撞いた球や、当てられた的球は、最初に滑って速さの約2/7を失ってから転がる(以前より転がる距離が短い)。
+- 球どうしの衝突では回転は変わらない(球どうしの摩擦・スローは無視)。手球の押し・引きは、衝突後に滑り摩擦で効いてくる。
+- クッション・ツノ: 回転のうちクッションに向かう成分を `CUSHION_SPIN_RETAIN`(0.5、暫定)倍に減らし、沿う成分は残す。簡易モデル。
+- `is_any_moving()` は回転が残っている球も「動いている」とみなす。
+
+## キューの切り替え(ユーザー指示)
+- 種類は `CueType.Kind`(`scripts/gameplay/cue_type.gd`): PLAY / BREAK / JUMP。`ShotData.cue_kind` で Shot Controller に渡し、初速は `ShotController.shot_speed(power, kind)` = PLAY の初速 × `CueType.speed_scale()`。
+- BREAK: 全体に1.2倍、強さ180%以上でさらに上乗せ(200%で1.25倍 → 初速1200px/s)。JUMP は仮(0.85倍のみ。物理は2Dなのでジャンプはしない)。数値は暫定。
+- 切り替え: POWER モジュールの CUE ボタン(押すたびに順送り)/ 1・2・3 キー。ゲージ・ストローク中は不可。自動では切り替わらない。
+- 見た目: 色だけ変える(`CueRenderer.KIND_COLORS`、3Dも同じ色。ワイヤーフレームは PLAY 水色 / BREAK 橙 / JUMP 紫)。形・長さは共通。
+- 最高速が上がったので `MAX_SUBSTEPS` を24に(1サブステップの移動 ≤ 半径×0.1 を保つ)。
+
 ## ヘッドレス検証(tests/)
 - `tests/physics_soak.gd`: ランダム300ショットで、すり抜け・NaN・停止しない・静止時の重なりを検出する。
 - `tests/game_flow.gd`: main.tscn を使い、正しいブレイク / 空振り / スクラッチ復帰 / 違う球へのファーストタッチを確認する。
-- 実行: `<Godot実行ファイル> --headless --path . -s res://tests/physics_soak.gd`(game_flow も同様)。物理・ルールを変えたら両方流す。
+- `tests/spin_shots.gd`: 手球と的球を一直線に置き、撞点の縦だけを変えて当てる。押しほど前・引きほど手前に止まること(単調)、近距離のフル引きが戻ることを確認する。
+- `tests/break_shots.gd`: まっすぐ・サイドブレイク(手球の位置5通り)× キュー・強さ・撞点で、照準を少しずつずらして打ち、入った球・スクラッチ・ファーストタッチ・停止時間と、物理の異常を確認する。
+- 実行: `<Godot実行ファイル> --headless --path . -s res://tests/physics_soak.gd`(game_flow も同様)。物理・ルールを変えたら全部流す。
 
 ## Milestone 3b-1: 3D視点(ユーザー指示)
 - 物理は2Dのまま(ジャンプなし)。3Dは表示だけで、ボールは常にクロス面上(高さ=半径)として描く。

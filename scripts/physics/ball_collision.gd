@@ -1,6 +1,7 @@
 class_name BallCollision
 extends RefCounted
-## ボール同士の衝突(Phase 1: 質量を考慮した単純な弾性衝突)。回転の影響は Phase 3。
+## ボール同士の衝突(質量を考慮した単純な弾性衝突)。球どうしの摩擦は無視するので、回転(spin)は
+## 衝突で変わらずそれぞれの球に残る(手球の押し・引きは、衝突後に滑り摩擦で効いてくる)。スローは扱わない。
 
 ## 反発係数。暫定値。
 const RESTITUTION: float = 0.95

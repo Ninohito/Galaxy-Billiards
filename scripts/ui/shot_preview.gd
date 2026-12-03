@@ -15,7 +15,8 @@ static func angle_degrees(direction: Vector2) -> float:
 
 ## power_text: 強さの表示文字列(ゲージ未確定のときは "--" など)。
 func show_shot(data: ShotData, power_text: String) -> void:
-	text = "AIM %.1f deg   SPIN X%s Y%s   POWER %s" % [
+	text = "%s CUE   AIM %.1f deg   SPIN X%s Y%s   POWER %s" % [
+		CueType.display_name(data.cue_kind),
 		angle_degrees(data.aim_direction),
 		signed(data.spin_x),
 		signed(data.spin_y),

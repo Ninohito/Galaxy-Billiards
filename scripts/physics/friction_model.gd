@@ -1,20 +1,44 @@
 class_name FrictionModel
 extends RefCounted
-## 摩擦による減速モデル(Phase 1: 一定減速)。時間ベースでフレームレートに依存しない。
-## 回転・滑り摩擦から転がり摩擦への遷移は Phase 3 で追加する。
+## 摩擦モデル(Milestone 3b-2: 縦回転のみ)。時間ベースでフレームレートに依存しない。
+##
+## 回転は BallState.spin(「回転による接点の速さ」、px/s)で表す。spin = 角速度 × 半径 を台の面に写したもので、
+##   spin == velocity なら滑らず転がっている(自然な転がり)、spin == 0 なら無回転(滑っている)、
+##   spin が velocity と逆向きなら引き球の回転。横回転(ひねり)は扱わない。
+## 滑っている間(velocity != spin): 接点の滑り(velocity - spin)と逆向きに滑り摩擦が働く。
+##   速度は SLIDING_DECELERATION で、回転はその 5/2 倍で(中身の詰まった球: 慣性モーメント 2/5 m r²)変わり、
+##   滑りは 7/2 倍の速さで縮む。滑りが無くなったら転がりに移る(このとき velocity + 2/5 spin は保存される)。
+## 転がっている間: ROLLING_DECELERATION で一定に減速し、spin は velocity と同じに保つ。
 
-## 減速度(px/s^2)。暫定値。
-const DECELERATION: float = 90.0
-## この速さ(px/s)以下になったら停止させる。
+## 転がり摩擦の減速度(px/s^2)。暫定値(以前の DECELERATION と同じ)。
+const ROLLING_DECELERATION: float = 90.0
+## 滑り摩擦の減速度(px/s^2)。暫定値。実物の滑り摩擦係数 0.2 前後を、この台の縮尺(半径6px)に合わせた値。
+const SLIDING_DECELERATION: float = 400.0
+## 滑りによる回転の変化の倍率(中身の詰まった球: 1 / (2/5) = 5/2)。
+const SPIN_RESPONSE: float = 2.5
+## この速さ(px/s)以下で転がっていたら停止させる。
 const STOP_SPEED: float = 5.0
 
 
 static func apply(state: BallState, dt: float) -> void:
-	var speed: float = state.velocity.length()
-	if speed <= 0.0:
+	var slip: Vector2 = state.velocity - state.spin
+	var slip_speed: float = slip.length()
+	var slip_change: float = (1.0 + SPIN_RESPONSE) * SLIDING_DECELERATION * dt
+	if slip_speed > slip_change:
+		var dir: Vector2 = slip / slip_speed
+		state.velocity -= dir * SLIDING_DECELERATION * dt
+		state.spin += dir * SPIN_RESPONSE * SLIDING_DECELERATION * dt
 		return
-	var new_speed: float = speed - DECELERATION * dt
+	# 滑りがこのステップ内で無くなる: 転がりへ移る(velocity + spin / SPIN_RESPONSE を保存)
+	if slip_speed > 0.0:
+		var keep: float = 1.0 / SPIN_RESPONSE
+		state.velocity = (state.velocity + state.spin * keep) / (1.0 + keep)
+	state.spin = state.velocity
+	var speed: float = state.velocity.length()
+	var new_speed: float = speed - ROLLING_DECELERATION * dt
 	if new_speed <= STOP_SPEED:
 		state.velocity = Vector2.ZERO
+		state.spin = Vector2.ZERO
 		return
 	state.velocity *= new_speed / speed
+	state.spin = state.velocity

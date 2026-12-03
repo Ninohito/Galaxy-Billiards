@@ -34,6 +34,27 @@ const COLORS: Dictionary = {
 	"bumper": Color("06070a"),
 }
 
+## キューの種類ごとに差し替える色(CueType.Kind -> 部位 -> 色)。書いていない部位は COLORS のまま。
+## BREAK: 赤橙のアクセントと白い硬い先端(フェノール)。JUMP(仮): 紫のアクセントと白い先端。
+const KIND_COLORS: Dictionary = {
+	CueType.Kind.BREAK: {
+		"tip": Color("e8e4d8"),
+		"joint_ring": Color("f0c070"),
+		"grip_trim": Color("ff6a2e"),
+		"lattice_main": Color("e04a2a"),
+		"lattice_highlight": Color("ffb070"),
+		"lattice_dark": Color("7a1e10"),
+	},
+	CueType.Kind.JUMP: {
+		"tip": Color("e8e4d8"),
+		"joint_ring": Color("d8d0f0"),
+		"grip_trim": Color("b06cff"),
+		"lattice_main": Color("9a4ef0"),
+		"lattice_highlight": Color("d8b0ff"),
+		"lattice_dark": Color("4a1e7a"),
+	},
+}
+
 ## 全長に対する各部位の境界比率(0.0=先端 〜 1.0=バットエンド)。
 const PART_TIP_END: float = 0.007
 const PART_FERRULE_END: float = 0.025
@@ -52,12 +73,29 @@ var cue_position: Vector2 = Vector2.ZERO
 var aim_direction: Vector2 = Vector2.RIGHT
 var tip_distance: float = REST_TIP_DISTANCE
 var dissolve_progress: float = 0.0
+## 描くキューの種類(色が変わる)。
+var cue_kind: CueType.Kind = CueType.Kind.PLAY:
+	set(value):
+		if value == cue_kind:
+			return
+		cue_kind = value
+		_colors = colors_for(value)
+		queue_redraw()
+
+var _colors: Dictionary = COLORS
 
 var _drawn_angle: float = 0.0
 var _drawn_tip_distance: float = -1.0
 var _drawn_dissolving: bool = false
 var _dissolve_material: ShaderMaterial = null
 var _beam_layer: CueDissolveBeam = null
+
+
+## キューの種類 kind の部位別の色。
+static func colors_for(kind: CueType.Kind) -> Dictionary:
+	var colors: Dictionary = COLORS.duplicate()
+	colors.merge(KIND_COLORS.get(kind, {}), true)
+	return colors
 
 
 func _ready() -> void:
@@ -161,51 +199,51 @@ func _draw_taper_band(
 
 func _draw_shadow(total_len: float) -> void:
 	var local_shadow: Vector2 = SHADOW_OFFSET.rotated(-rotation)
-	_draw_taper_band(0.0, 1.0, total_len, -1.0, 1.0, COLORS["shadow"], local_shadow)
+	_draw_taper_band(0.0, 1.0, total_len, -1.0, 1.0, _colors["shadow"], local_shadow)
 
 
 func _draw_tip(total_len: float) -> void:
-	_draw_taper_band(0.0, PART_TIP_END, total_len, -1.0, 1.0, COLORS["tip"])
+	_draw_taper_band(0.0, PART_TIP_END, total_len, -1.0, 1.0, _colors["tip"])
 
 
 func _draw_ferrule(total_len: float, lit_sign: float) -> void:
-	_draw_taper_band(PART_TIP_END, PART_FERRULE_END, total_len, -1.0, 1.0, COLORS["ferrule"])
+	_draw_taper_band(PART_TIP_END, PART_FERRULE_END, total_len, -1.0, 1.0, _colors["ferrule"])
 	var top_r: float = -0.7 if lit_sign < 0.0 else 0.0
 	var bot_r: float = 0.0 if lit_sign < 0.0 else 0.7
-	_draw_taper_band(PART_TIP_END, PART_FERRULE_END, total_len, top_r, bot_r, COLORS["ferrule_highlight"])
+	_draw_taper_band(PART_TIP_END, PART_FERRULE_END, total_len, top_r, bot_r, _colors["ferrule_highlight"])
 	var seam_x: float = _x_at(PART_FERRULE_END, total_len)
 	var seam_h: float = _half_w_at(PART_FERRULE_END)
-	draw_line(Vector2(seam_x, -seam_h), Vector2(seam_x, seam_h), COLORS["ferrule_seam"], 1.0)
+	draw_line(Vector2(seam_x, -seam_h), Vector2(seam_x, seam_h), _colors["ferrule_seam"], 1.0)
 
 
 func _draw_shaft(total_len: float, lit_sign: float) -> void:
-	_draw_taper_band(PART_FERRULE_END, PART_SHAFT_END, total_len, -1.0, 1.0, COLORS["shaft_base"])
+	_draw_taper_band(PART_FERRULE_END, PART_SHAFT_END, total_len, -1.0, 1.0, _colors["shaft_base"])
 	# 滑らかなカーボン調の光沢ハイライト
 	var gloss_a: float = -0.65 if lit_sign < 0.0 else 0.05
 	var gloss_b: float = -0.05 if lit_sign < 0.0 else 0.65
-	_draw_taper_band(PART_FERRULE_END, PART_SHAFT_END, total_len, gloss_a, gloss_b, COLORS["shaft_gloss"])
+	_draw_taper_band(PART_FERRULE_END, PART_SHAFT_END, total_len, gloss_a, gloss_b, _colors["shaft_gloss"])
 	var sheen_a: float = -0.45 if lit_sign < 0.0 else 0.2
 	var sheen_b: float = -0.2 if lit_sign < 0.0 else 0.45
-	_draw_taper_band(PART_FERRULE_END, PART_SHAFT_END, total_len, sheen_a, sheen_b, COLORS["shaft_sheen"])
+	_draw_taper_band(PART_FERRULE_END, PART_SHAFT_END, total_len, sheen_a, sheen_b, _colors["shaft_sheen"])
 
 
 func _draw_joint_ring(total_len: float) -> void:
-	_draw_taper_band(PART_SHAFT_END, PART_JOINT_END, total_len, -1.0, 1.0, COLORS["joint_ring"])
+	_draw_taper_band(PART_SHAFT_END, PART_JOINT_END, total_len, -1.0, 1.0, _colors["joint_ring"])
 	for boundary in [PART_SHAFT_END, PART_JOINT_END]:
 		var x: float = _x_at(boundary, total_len)
 		var h: float = _half_w_at(boundary)
-		draw_line(Vector2(x, -h), Vector2(x, h), COLORS["joint_seam"], 1.0)
+		draw_line(Vector2(x, -h), Vector2(x, h), _colors["joint_seam"], 1.0)
 
 
 func _draw_forearm(total_len: float, lit_sign: float) -> void:
-	_draw_taper_band(PART_JOINT_END, PART_FOREARM_END, total_len, -1.0, 1.0, COLORS["forearm"])
+	_draw_taper_band(PART_JOINT_END, PART_FOREARM_END, total_len, -1.0, 1.0, _colors["forearm"])
 	var a: float = -0.55 if lit_sign < 0.0 else 0.1
 	var b: float = -0.1 if lit_sign < 0.0 else 0.55
-	_draw_taper_band(PART_JOINT_END, PART_FOREARM_END, total_len, a, b, COLORS["shaft_gloss"])
+	_draw_taper_band(PART_JOINT_END, PART_FOREARM_END, total_len, a, b, _colors["shaft_gloss"])
 
 
 func _draw_grip(total_len: float) -> void:
-	_draw_taper_band(PART_FOREARM_END, PART_GRIP_END, total_len, -1.0, 1.0, COLORS["grip_base"])
+	_draw_taper_band(PART_FOREARM_END, PART_GRIP_END, total_len, -1.0, 1.0, _colors["grip_base"])
 
 	# 青緑の直線幾何学(編み込み・格子)パターン
 	var start_dist: float = PART_FOREARM_END * total_len
@@ -227,30 +265,30 @@ func _draw_grip(total_len: float) -> void:
 		var mid_h: float = (h0 + h1) * 0.5
 
 		# 格子クロス線(\ と / の組み合わせ)
-		draw_line(Vector2(x0, -h0), Vector2(x1, h1), COLORS["lattice_dark"], 1.0)
-		draw_line(Vector2(x0, h0), Vector2(x1, -h1), COLORS["lattice_main"], 1.0)
+		draw_line(Vector2(x0, -h0), Vector2(x1, h1), _colors["lattice_dark"], 1.0)
+		draw_line(Vector2(x0, h0), Vector2(x1, -h1), _colors["lattice_main"], 1.0)
 		# 中央を走る編み込みダイヤモンドアクセント
-		draw_line(Vector2(x0, 0.0), Vector2(mid_x, -mid_h * 0.75), COLORS["lattice_highlight"], 1.0)
-		draw_line(Vector2(mid_x, -mid_h * 0.75), Vector2(x1, 0.0), COLORS["lattice_main"], 1.0)
-		draw_line(Vector2(x0, 0.0), Vector2(mid_x, mid_h * 0.75), COLORS["lattice_dark"], 1.0)
-		draw_line(Vector2(mid_x, mid_h * 0.75), Vector2(x1, 0.0), COLORS["lattice_highlight"], 1.0)
+		draw_line(Vector2(x0, 0.0), Vector2(mid_x, -mid_h * 0.75), _colors["lattice_highlight"], 1.0)
+		draw_line(Vector2(mid_x, -mid_h * 0.75), Vector2(x1, 0.0), _colors["lattice_main"], 1.0)
+		draw_line(Vector2(x0, 0.0), Vector2(mid_x, mid_h * 0.75), _colors["lattice_dark"], 1.0)
+		draw_line(Vector2(mid_x, mid_h * 0.75), Vector2(x1, 0.0), _colors["lattice_highlight"], 1.0)
 
 	# グリップ両端のトリムリング
 	for boundary in [PART_FOREARM_END, PART_GRIP_END]:
 		var x: float = _x_at(boundary, total_len)
 		var h: float = _half_w_at(boundary)
-		draw_line(Vector2(x, -h), Vector2(x, h), COLORS["grip_trim"], 1.0)
+		draw_line(Vector2(x, -h), Vector2(x, h), _colors["grip_trim"], 1.0)
 
 
 func _draw_butt(total_len: float, lit_sign: float) -> void:
-	_draw_taper_band(PART_GRIP_END, PART_SLEEVE_END, total_len, -1.0, 1.0, COLORS["butt_sleeve"])
+	_draw_taper_band(PART_GRIP_END, PART_SLEEVE_END, total_len, -1.0, 1.0, _colors["butt_sleeve"])
 	var a: float = -0.55 if lit_sign < 0.0 else 0.1
 	var b: float = -0.1 if lit_sign < 0.0 else 0.55
-	_draw_taper_band(PART_GRIP_END, PART_SLEEVE_END, total_len, a, b, COLORS["shaft_gloss"])
+	_draw_taper_band(PART_GRIP_END, PART_SLEEVE_END, total_len, a, b, _colors["shaft_gloss"])
 
 	var ring_t: float = PART_SLEEVE_END - 0.01
 	var rx: float = _x_at(ring_t, total_len)
 	var rh: float = _half_w_at(ring_t)
-	draw_line(Vector2(rx, -rh), Vector2(rx, rh), COLORS["butt_ring"], 1.0)
+	draw_line(Vector2(rx, -rh), Vector2(rx, rh), _colors["butt_ring"], 1.0)
 
-	_draw_taper_band(PART_SLEEVE_END, 1.0, total_len, -1.0, 1.0, COLORS["bumper"])
+	_draw_taper_band(PART_SLEEVE_END, 1.0, total_len, -1.0, 1.0, _colors["bumper"])

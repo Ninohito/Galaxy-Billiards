@@ -1,11 +1,11 @@
 class_name BallRotation
 extends RefCounted
-## ボールの向きの更新(Phase 2 暫定: 滑らず転がる前提)。
+## ボールの向きの更新。回転(BallState.spin)の分だけ向きを回す。
 ## 座標系: X=右, Y=上, Z=手前(見ている側)。画面座標は Y が下向きなので変換して扱う。
-## 撞点による回転・滑り摩擦は Phase 3 で、BallState.spin を使う方式に置き換える。
+## 縦回転のみ(spin は台の面の向きのベクトル)なので、回転軸は常に水平。
 
 
-## 画面上で move だけ移動したとき、滑らず転がった分だけ向きを回す。
+## move: 回転による接点の移動量(spin × 時間)。滑らずに転がっていれば移動量と同じ。
 static func roll(state: BallState, move: Vector2) -> void:
 	var dist: float = move.length()
 	if dist <= 0.0:

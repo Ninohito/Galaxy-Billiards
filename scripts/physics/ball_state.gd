@@ -1,7 +1,7 @@
 class_name BallState
 extends RefCounted
 ## ボール1個の物理状態(データのみ)。設計書 5-2 に対応。
-## Milestone 1 では ball_id / position / radius / mass のみ使用する。
+## spin は縦回転を「回転による接点の速さ」(px/s)で表す。velocity と同じなら自然な転がり(FrictionModel 参照)。
 
 var ball_id: int
 var position: Vector2

@@ -341,7 +341,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_module")
 layout_mode = 0
 offset_left = 6.0
 offset_top = 2.0
-offset_right = 80.0
+offset_right = 44.0
 offset_bottom = 16.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
@@ -352,7 +352,7 @@ vertical_alignment = 1
 
 [node name="PowerValueLabel" type="Label" parent="Layout/PowerBlock"]
 layout_mode = 0
-offset_left = 80.0
+offset_left = 108.0
 offset_top = 2.0
 offset_right = 154.0
 offset_bottom = 16.0
@@ -362,6 +362,26 @@ theme_override_font_sizes/font_size = 10
 text = "--"
 horizontal_alignment = 2
 vertical_alignment = 1
+
+[node name="CueButton" type="Button" parent="Layout/PowerBlock"]
+layout_mode = 0
+offset_left = 46.0
+offset_top = 3.0
+offset_right = 106.0
+offset_bottom = 17.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = "PLAY CUE"
 
 [node name="PowerControl" type="Control" parent="Layout/PowerBlock"]
 layout_mode = 0

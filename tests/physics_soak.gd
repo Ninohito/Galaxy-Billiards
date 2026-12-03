@@ -19,8 +19,10 @@ func _init() -> void:
 		var states: Array[BallState] = _layout(rng, shot)
 		world.setup(states)
 		var cue: BallState = states[0]
-		var speed: float = ShotController.power_to_speed(rng.randf_range(0.0, 2.0))
+		var kind: CueType.Kind = CueType.ORDER[shot % CueType.ORDER.size()]  # キューも順に変える
+		var speed: float = ShotController.shot_speed(rng.randf_range(0.0, 2.0), kind)
 		cue.velocity = Vector2.from_angle(rng.randf() * TAU) * speed
+		cue.spin = ShotController.spin_for(cue.velocity, rng.randf_range(-1.0, 1.0))  # 縦回転もランダム
 		var steps: int = 0
 		while world.is_any_moving() and steps < 120 * 60:
 			world.step(BilliardPhysicsWorld.FIXED_DT)

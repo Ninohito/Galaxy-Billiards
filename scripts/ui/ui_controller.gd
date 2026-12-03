@@ -11,6 +11,8 @@ extends CanvasLayer
 ##   POWER  : SHOOT(または Enter)でゲージが動き出す。クリック(または Enter)で止めて、その強さで即発射。
 ##            ゲージは 0〜200% を往復し、高い値ほど速く動く。右クリックか Esc で中止。
 ##            ゲージ中は照準を固定する。
+##   CUE    : POWER モジュールの CUE ボタン(または 1/2/3 キー)でキューを PLAY / BREAK / JUMP(仮)に切り替える。
+##            BREAK は初速が高く、180%以上でさらに強くなる(CueType)。ゲージ・ストローク中は変えられない。
 ##   R キー : ボールを初期配置に戻す(簡易リセット。正式なリセットは Milestone 5)。
 ##   TAB / VIEWボタン : 主画面を 2D(俯瞰)と 3D(プレイヤー目線)で入れ替える(ViewModeController)。
 ##
@@ -74,6 +76,8 @@ var spin_x: float = 0.0
 var spin_y: float = 0.0
 ## 最後に発射したときの強さ。まだ打っていなければ未確定。
 var power: float = 0.0
+## 使うキュー。
+var cue_kind: CueType.Kind = CueType.Kind.PLAY
 
 var _power_known: bool = false
 var _locked_before_charge: bool = false
@@ -110,6 +114,7 @@ var _stroke: CueStrokeAnimator = CueStrokeAnimator.new()
 @onready var _preview: ShotPreview = $Layout/ShotPreviewBox/ShotPreviewLabel
 @onready var _shoot_button: Button = $Layout/ShootButton
 @onready var _view_button: Button = $Layout/ViewButton
+@onready var _cue_button: Button = $Layout/PowerBlock/CueButton
 @onready var _aim_block: Panel = $Layout/AimBlock
 @onready var _aim_title: Label = $Layout/AimBlock/AimBlockTitle
 @onready var _map_button: Button = $Layout/AimBlock/MapButton
@@ -146,6 +151,7 @@ func _ready() -> void:
 	_settings_button.icon = PixelIcons.gear()
 	_settings_button.pressed.connect(_open_panel.bind(_settings_panel))
 	_refrain_button.pressed.connect(_open_panel.bind(_refrain_panel))
+	_cue_button.pressed.connect(func() -> void: set_cue_kind(CueType.next(cue_kind)))
 
 
 func _process(delta: float) -> void:
@@ -179,6 +185,7 @@ func _process(delta: float) -> void:
 	for button in _spin_buttons:
 		button.disabled = _stroke.is_active()
 	_shoot_button.disabled = not can_shoot
+	_cue_button.disabled = not _can_change_cue()
 	_shoot_button.text = "STOP" if _gauge.running else "SHOOT"
 	_refresh_labels()
 
@@ -306,6 +313,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			aim_locked = _view_mode.is_3d
 		elif key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
 			_start_charge()
+		elif key.keycode >= KEY_1 and key.keycode <= KEY_3:
+			set_cue_kind(CueType.ORDER[key.keycode - KEY_1])
 
 
 ## 3D表示で、どのUIにも取られなかったボタンを押す操作。
@@ -391,7 +400,21 @@ func build_shot_data() -> ShotData:
 	data.spin_x = spin_x
 	data.spin_y = spin_y
 	data.power = _gauge.value if _gauge.running else power
+	data.cue_kind = cue_kind
 	return data
+
+
+## キューを切り替える(ゲージ・ストローク中は不可)。
+func set_cue_kind(kind: CueType.Kind) -> void:
+	if not _can_change_cue():
+		return
+	cue_kind = kind
+	_cue.cue_kind = kind
+	_view3d.set_cue_kind(kind)
+
+
+func _can_change_cue() -> bool:
+	return not _gauge.running and not _stroke.is_active()
 
 
 func _on_shoot_pressed() -> void:
@@ -582,6 +605,7 @@ func _refresh_labels() -> void:
 		_aim_state_label.text = "LOCKED  WHEEL: FINE" if aim_locked else "FREE  CLICK: LOCK"
 	_assist_button.text = "ASSIST ON" if assist_enabled else "ASSIST OFF"
 	_map_button.text = "MAP ON" if _view_mode.map_visible else "MAP OFF"
+	_cue_button.text = "%s CUE" % CueType.display_name(cue_kind)
 	_spin_value_label.text = "X %s\nY %s" % [ShotPreview.signed(spin_x), ShotPreview.signed(spin_y)]
 
 	var shown_power: float = _gauge.value if _gauge.running else power
