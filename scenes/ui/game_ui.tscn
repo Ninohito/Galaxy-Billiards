@@ -1,0 +1,494 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/ui_controller.gd" id="1_ui"]
+[ext_resource type="PackedScene" path="res://scenes/ui/spin_control.tscn" id="2_spin"]
+[ext_resource type="Script" path="res://scripts/ui/power_control.gd" id="3_power"]
+[ext_resource type="Script" path="res://scripts/ui/shot_preview.gd" id="4_preview"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_panel.tscn" id="5_settings"]
+[ext_resource type="PackedScene" path="res://scenes/ui/refrain_panel.tscn" id="6_refrain"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_module"]
+bg_color = Color(0.055, 0.29, 0.15, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.3, 0.9, 0.45, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_module_dim"]
+bg_color = Color(0.03, 0.17, 0.09, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.55, 0.3, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_foul"]
+bg_color = Color(0.28, 0.06, 0.05, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.95, 0.35, 0.2, 1)
+
+[node name="GameUI" type="CanvasLayer"]
+script = ExtResource("1_ui")
+
+[node name="Layout" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="FoulPanel" type="Panel" parent="Layout"]
+visible = false
+layout_mode = 0
+offset_left = 26.0
+offset_top = 3.0
+offset_right = 196.0
+offset_bottom = 21.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_foul")
+
+[node name="FoulLabel" type="Label" parent="Layout/FoulPanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 170.0
+offset_bottom = 18.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.45, 1)
+theme_override_font_sizes/font_size = 7
+text = "FOUL"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TitlePanel" type="Panel" parent="Layout"]
+layout_mode = 0
+offset_left = 200.0
+offset_top = 3.0
+offset_right = 440.0
+offset_bottom = 21.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_module")
+
+[node name="Title" type="Label" parent="Layout/TitlePanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 240.0
+offset_bottom = 18.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 12
+text = "GALAXY BILLIARDS"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ControlPanel" type="ColorRect" parent="Layout"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 266.0
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+color = Color(0.05, 0.04, 0.12, 0.9)
+
+[node name="AimBlock" type="Panel" parent="Layout"]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 270.0
+offset_right = 200.0
+offset_bottom = 326.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_module")
+
+[node name="AimBlockTitle" type="Label" parent="Layout/AimBlock"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 2.0
+offset_right = 50.0
+offset_bottom = 16.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 10
+text = "AIM"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="AssistButton" type="Button" parent="Layout/AimBlock"]
+layout_mode = 0
+offset_left = 84.0
+offset_top = 3.0
+offset_right = 154.0
+offset_bottom = 17.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+toggle_mode = true
+button_pressed = true
+text = "ASSIST ON"
+
+[node name="MapButton" type="Button" parent="Layout/AimBlock"]
+layout_mode = 0
+offset_left = 34.0
+offset_top = 3.0
+offset_right = 80.0
+offset_bottom = 17.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+toggle_mode = true
+button_pressed = true
+text = "MAP ON"
+
+[node name="AngleLabel" type="Label" parent="Layout/AimBlock"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 20.0
+offset_right = 154.0
+offset_bottom = 40.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 12
+text = "0.0 deg"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StateLabel" type="Label" parent="Layout/AimBlock"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 40.0
+offset_right = 154.0
+offset_bottom = 54.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+text = "FREE  CLICK: LOCK"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SpinBlock" type="Panel" parent="Layout"]
+layout_mode = 0
+offset_left = 240.0
+offset_top = 270.0
+offset_right = 400.0
+offset_bottom = 326.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_module")
+
+[node name="SpinBlockTitle" type="Label" parent="Layout/SpinBlock"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 2.0
+offset_right = 80.0
+offset_bottom = 16.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 10
+text = "SPIN"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="SpinHint" type="Label" parent="Layout/SpinBlock"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 20.0
+offset_right = 58.0
+offset_bottom = 50.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+text = "R-CLICK\nRESET"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="SpinControl" parent="Layout/SpinBlock" instance=ExtResource("2_spin")]
+layout_mode = 0
+offset_left = 60.0
+offset_top = 14.0
+offset_right = 100.0
+offset_bottom = 54.0
+
+[node name="SpinValueLabel" type="Label" parent="Layout/SpinBlock"]
+layout_mode = 0
+offset_left = 103.0
+offset_top = 18.0
+offset_right = 137.0
+offset_bottom = 50.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+text = "X +0.00\nY +0.00"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="SpinXDec" type="Button" parent="Layout/SpinBlock"]
+layout_mode = 0
+offset_left = 137.0
+offset_top = 20.0
+offset_right = 147.0
+offset_bottom = 32.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = ""
+icon_alignment = 1
+
+[node name="SpinXInc" type="Button" parent="Layout/SpinBlock"]
+layout_mode = 0
+offset_left = 148.0
+offset_top = 20.0
+offset_right = 158.0
+offset_bottom = 32.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = ""
+icon_alignment = 1
+
+[node name="SpinYDec" type="Button" parent="Layout/SpinBlock"]
+layout_mode = 0
+offset_left = 137.0
+offset_top = 35.0
+offset_right = 147.0
+offset_bottom = 47.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = ""
+icon_alignment = 1
+
+[node name="SpinYInc" type="Button" parent="Layout/SpinBlock"]
+layout_mode = 0
+offset_left = 148.0
+offset_top = 35.0
+offset_right = 158.0
+offset_bottom = 47.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = ""
+icon_alignment = 1
+
+[node name="PowerBlock" type="Panel" parent="Layout"]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 270.0
+offset_right = 600.0
+offset_bottom = 326.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_module")
+
+[node name="PowerBlockTitle" type="Label" parent="Layout/PowerBlock"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 2.0
+offset_right = 80.0
+offset_bottom = 16.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 10
+text = "POWER"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="PowerValueLabel" type="Label" parent="Layout/PowerBlock"]
+layout_mode = 0
+offset_left = 80.0
+offset_top = 2.0
+offset_right = 154.0
+offset_bottom = 16.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 10
+text = "--"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="PowerControl" type="Control" parent="Layout/PowerBlock"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 20.0
+offset_right = 152.0
+offset_bottom = 44.0
+mouse_filter = 2
+script = ExtResource("3_power")
+
+[node name="PowerHintLabel" type="Label" parent="Layout/PowerBlock"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 43.0
+offset_right = 156.0
+offset_bottom = 55.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+text = "SHOOT: START GAUGE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ShotPreviewBox" type="Panel" parent="Layout"]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 332.0
+offset_right = 400.0
+offset_bottom = 354.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_module")
+
+[node name="ShotPreviewLabel" type="Label" parent="Layout/ShotPreviewBox"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 360.0
+offset_bottom = 22.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+text = "[ SHOT PREVIEW ]"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("4_preview")
+
+[node name="ViewButton" type="Button" parent="Layout"]
+layout_mode = 0
+offset_left = 444.0
+offset_top = 3.0
+offset_right = 536.0
+offset_bottom = 21.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = "TAB: 3D VIEW"
+
+[node name="SettingsButton" type="Button" parent="Layout"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 3.0
+offset_right = 22.0
+offset_bottom = 21.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = ""
+icon_alignment = 1
+
+[node name="RefrainButton" type="Button" parent="Layout"]
+layout_mode = 0
+offset_left = 540.0
+offset_top = 3.0
+offset_right = 636.0
+offset_bottom = 21.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = "REFRAIN"
+
+[node name="ShootButton" type="Button" parent="Layout"]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 332.0
+offset_right = 600.0
+offset_bottom = 354.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 10
+theme_override_styles/normal = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = "SHOOT"
+
+[node name="SettingsPanel" parent="." instance=ExtResource("5_settings")]
+
+[node name="RefrainPanel" parent="." instance=ExtResource("6_refrain")]

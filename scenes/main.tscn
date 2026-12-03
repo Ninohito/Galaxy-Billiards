@@ -1,0 +1,79 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/rendering/background_renderer.gd" id="1_bg"]
+[ext_resource type="PackedScene" path="res://scenes/table.tscn" id="2_table"]
+[ext_resource type="Script" path="res://scripts/physics/physics_world.gd" id="3_phys"]
+[ext_resource type="Script" path="res://scripts/gameplay/shot_controller.gd" id="4_shot"]
+[ext_resource type="Script" path="res://scripts/gameplay/game_manager.gd" id="5_gm"]
+[ext_resource type="Script" path="res://scripts/ui/ball_hover.gd" id="6_hover"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_ui.tscn" id="7_ui"]
+[ext_resource type="Script" path="res://scripts/rendering/view3d/table_view_3d.gd" id="8_view3d"]
+[ext_resource type="Script" path="res://scripts/ui/view_mode_controller.gd" id="9_viewmode"]
+[ext_resource type="Shader" path="res://shaders/map_overlay.gdshader" id="10_overlay"]
+[ext_resource type="Script" path="res://scripts/rendering/map_ball_highlight.gd" id="11_highlight"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_overlay"]
+shader = ExtResource("10_overlay")
+
+[node name="Main" type="Node2D"]
+
+[node name="Background" type="Node2D" parent="."]
+script = ExtResource("1_bg")
+
+[node name="View3D" type="SubViewportContainer" parent="."]
+visible = false
+offset_right = 640.0
+offset_bottom = 266.0
+mouse_filter = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="View3D"]
+own_world_3d = true
+transparent_bg = true
+handle_input_locally = false
+gui_disable_input = true
+size = Vector2i(640, 266)
+render_target_update_mode = 0
+
+[node name="TableView3D" type="Node3D" parent="View3D/SubViewport"]
+script = ExtResource("8_view3d")
+
+[node name="Table" parent="." instance=ExtResource("2_table")]
+position = Vector2(96, 24)
+
+[node name="MapOverlay" type="SubViewportContainer" parent="."]
+visible = false
+material = SubResource("ShaderMaterial_overlay")
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+stretch = true
+
+[node name="MapViewport" type="SubViewport" parent="MapOverlay"]
+disable_3d = true
+transparent_bg = true
+handle_input_locally = false
+gui_disable_input = true
+size = Vector2i(640, 360)
+render_target_update_mode = 0
+
+[node name="MapBallHighlight" type="Node2D" parent="."]
+visible = false
+script = ExtResource("11_highlight")
+
+[node name="PhysicsWorld" type="Node" parent="."]
+script = ExtResource("3_phys")
+
+[node name="ShotController" type="Node" parent="."]
+script = ExtResource("4_shot")
+
+[node name="GameManager" type="Node" parent="."]
+script = ExtResource("5_gm")
+
+[node name="BallHover" type="Node" parent="."]
+script = ExtResource("6_hover")
+
+[node name="ViewModeController" type="Node" parent="."]
+script = ExtResource("9_viewmode")
+
+[node name="GameUI" parent="." instance=ExtResource("7_ui")]

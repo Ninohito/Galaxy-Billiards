@@ -1,0 +1,92 @@
+# GalaxyBilliards 開発ルール(Claude Code向け)
+
+銀河撞球(仮)。真上視点の2Dドット絵9ボール。Godot 4 + GDScript、最終的にWebブラウザ向け。
+詳細仕様は `documents/design/prototype_specification.md`(設計書 v0.1)を参照。
+
+## 進め方
+1. Godot 4とGDScriptを使用する。Godotのバージョンに合ったAPIを使う。
+2. Godot 4で直接開けるプロジェクトを維持する。シーンとスクリプトは実際に作成し、プロジェクトに組み込む。
+3. すべてのスクリプトで型を可能な限り明示する。
+4. 一度に大量の機能を実装せず、マイルストーンごとに動作確認する。ユーザーが確認するまで次のマイルストーンへ進まない。
+5. エラーが出たら原因を調査し、修正してから次へ進む。
+6. 変更前に既存のファイルやコードを確認する。
+7. 実装していない機能を、実装済みとして説明しない。動作未確認のものは未確認と明記する。
+8. 仕様に不明点がある場合や重要な仕様変更は、勝手に決めずユーザーに確認する。
+9. 変更内容と実行方法を簡潔に報告する。
+
+## 責任分担(混同しない)
+- Physics World: 移動・衝突・クッション・摩擦・ポケット進入判定(`scripts/physics/`)
+- Rule Manager: ルール判定のみ。物理計算はしない(`scripts/gameplay/nine_ball_rules.gd`)
+- Game Manager: 進行管理・ボール配置・ショット可否・リセット(`scripts/gameplay/game_manager.gd`)
+- Shot Controller: ShotDataを受け取り手球に初速・回転を与える
+- UI Controller: 入力UIのみ。UIから物理演算を直接操作しない(`scripts/ui/`)
+- Renderer: 物理データを参照して表示するだけ。物理状態を変更しない(`scripts/rendering/`)
+- 物理上のポケット判定とルール上の合法性判定は必ず分離する。
+
+## 設計上の決定事項
+- 物理演算は固定時間刻み(目安120Hz)で、描画FPSに依存させない。
+- 論理解像度は暫定で640x360(viewportストレッチ、整数倍表示)。UIの文字は日本語フォントが無いため英語表記。
+- テーブル寸法・ボール/ポケットサイズ等の暫定値は `scripts/physics/table_geometry.gd` に集約。未決定事項なので変更時はユーザーに確認する。
+
+## 物理(Milestone 2 時点)
+- 固定刻み120Hz。速いボールは内部でサブステップ分割(1サブステップの移動量 ≤ 半径の0.1倍)し、すり抜けを防ぎつつ衝突位置の精度を保つ(照準線の予測との一致のため)。
+- 物理パラメータ(暫定): 摩擦 `friction_model.gd`、ボール反発 `ball_collision.gd`、クッション・ツノの反発 `cushion_collision.gd`、ポケット口とツノの形・落ちる深さ `table_geometry.gd`。
+- ポケット進入は `BilliardPhysicsWorld.ball_pocketed` シグナルで通知するだけ。合法性判定はRule Managerの仕事。
+
+## 表示(Milestone 2 追加分)
+- ボールは球面を1ピクセルずつサンプリングして描画し、`BallState.orientation` に従って数字・ストライプ・目印が回転する。回転は現状「滑らず転がる」前提(`ball_rotation.gd`)。撞点による回転はPhase 3で置き換える。
+- ポケットはツノ(ジョー)つき。形は `rail_geometry.gd` が `table_geometry.gd` の数値から組み立て、物理と描画が共有する(見た目と当たり判定が一致)。
+- UIモジュールの配色は緑背景+黄色文字(SF的な雰囲気)。数字タグ(`ball_selection_tag.gd`)とUIブロックで共通。
+- 的球の番号タグはホバー表示(`ball_hover.gd`)。旧 `ball_selector.gd`(クリック選択)は廃止済み。
+- 「正式ターゲット(最小番号の的球)」の算出は `NineBallRules.get_lowest_target()` に一本化。表示側はこれを読むだけ。
+
+## Milestone 3a 時点の操作と構成
+- UIは `ui_controller.gd`(AIM/SPIN/POWER/SHOOTの入力と表示)。SHOOTで `ShotData` を作り、`shot_controller.gd` に渡す。UIは物理を直接操作しない。
+- 打てる状態は `GameManager.can_shoot()`(ボール停止中かつ手球が盤上)。全ボール停止で自動的に打てる状態へ戻る。
+- AIMは台の上でカーソルに追従し、クリックで固定/解除、固定中はホイールで0.5度ずつ微調整。照準線と最初の衝突点は `shot_prediction.gd`(幾何計算のみ)で求め、`aiming_guide.gd` が表示する。
+- 的球の数字は、カーソルが重なっている間だけ球の少し上に表示する(`ball_hover.gd` + `ball_selection_tag.gd`)。
+- SPINは現状、簡易な円の入力のみ。撞点は物理にまだ反映しない(Milestone 3b-2 で縦回転のみ導入予定。横回転・スロー・スクワートは入れない)。
+- 簡易リセットは R キー(正式なリセットはMilestone 5)。
+
+## 仕様変更(ユーザー指示)
+- ショット強度は 0〜200%(`ShotData.MAX_POWER` = 2.0)。設計書 4-4 の「0.0〜1.0」から拡張。100% = 初速400px/s、200% = 800px/s(`shot_controller.gd`)。
+- 強さの指定は、上下するタイミングゲージ(`power_gauge.gd`)を止める方式。SHOOT(またはEnter)で動き出し、クリック(またはEnter)で止めて即発射。値が高いほどゲージが速く動く。
+- ゴーストボールと分離角の表示はON/OFF切替(AIMブロックの ASSIST ボタン)。OFFでも手球が描く照準線(最初の接触点まで)は常に表示する。
+
+## ポケットのツノ(ジョー)
+- クッション面・ナックル(先端の丸み)・ジョー面を、カプセル(`rail_capsule.gd`)18個で表す。ボールは接触面の法線方向に反射する(反発係数0.8)ので、当たる位置と角度で反射が変わる。
+- 実際の卓に倣い、クッション面とジョー面の内角はコーナー142°・サイド103°。口の広さは約1.9球分(コーナー)・約2.3球分(サイド)。
+- 落ちる判定は、ボール中心が口の線(ナックル頂点どうしを結ぶ線)を `POCKET_DROP_DEPTH`(5px)越えたとき(`pocket_shape.gd`)。以前の「ポケット中心からの距離」判定は廃止。
+- 壁から半径以上離れたボールはカプセル判定を飛ばす(負荷対策)。
+- 照準線の予測(`shot_prediction.gd`)は、壁は直線として扱う簡易版で、ツノは考慮しない。
+- パワーゲージ(`power_gauge.gd`): 0→200%が約0.7秒(速さは0%で毎秒140%、200%で490%)。おおよそのパワーしか狙えない難しさにしている。
+
+## ヘッドレス検証(tests/)
+- `tests/physics_soak.gd`: ランダム300ショットで、すり抜け・NaN・停止しない・静止時の重なりを検出する。
+- `tests/game_flow.gd`: main.tscn を使い、正しいブレイク / 空振り / スクラッチ復帰 / 違う球へのファーストタッチを確認する。
+- 実行: `<Godot実行ファイル> --headless --path . -s res://tests/physics_soak.gd`(game_flow も同様)。物理・ルールを変えたら両方流す。
+
+## Milestone 3b-1: 3D視点(ユーザー指示)
+- 物理は2Dのまま(ジャンプなし)。3Dは表示だけで、ボールは常にクロス面上(高さ=半径)として描く。
+- 主画面を TAB(または右上の VIEW ボタン)で 2D⇔3D 入れ替え(`scripts/ui/view_mode_controller.gd`)。
+- 3D表示中のマップ表示: 2Dの台(Table ノード)を透明背景の `MapViewport` へ移して描き、`MapOverlay` が補色・半透明で画面全体に重ねる(`shaders/map_overlay.gdshader`、風来のシレン風)。AIMモジュールの MAP ボタンでオン/オフ。2Dに戻すと Table を元の位置へ戻す。CanvasGroup は Compatibility レンダラーで台の描画が消えたため不採用。
+  - マップ上のボールも基本は補色・半透明。カーソルを合わせた球とその NEXT の球だけ、`MapBallHighlight`(`scripts/rendering/map_ball_highlight.gd`、Main の MapOverlay の直後)が通常の色で上に重ねる。どの球かは SelectionTag の target / next_target を読むだけ。
+  - ホバー判定(`ball_hover.gd`)は主画面のカーソル位置を台の座標へ直して使うので、マップ表示中も効く。キュー操作モード(カーソル固定)中は出さない。
+- 3D描画は `scripts/rendering/view3d/`: `table_view_3d.gd`(台・ボール・キュー・照準線。SubViewport `View3D` 内、背景透過で2Dの星空が見える)、`camera_rig_3d.gd`、`view_3d_mapping.gd`(2D⇔3D座標。3D: X=2Dのx, Y=上, Z=2Dのy, 1単位=1px)、`ball_texture_3d.gd` + `shaders/ball_3d.gdshader`(模様は `BallRenderer.surface_color` を共有し、`orientation` で転がる)。
+- 台の形は `RailGeometry` を2Dと共有(クッション・ツノは同じカプセルを壁として立てる)。配色は2Dと同じ値。
+- 3Dのキュー: 構えている間はワイヤーフレーム(水色、キュー越しに厚みが見える)、SHOOT を押した後(ゲージ・ストローク中)は通常の表示。撞点の位置を突くように描く(撞点1.0 = 半径×`ShotData.MAX_TIP_OFFSET_RATIO`(0.6))。カメラに近い部分はディザで透かす。
+- 3Dの操作(`ui_controller.gd` 先頭のコメントと定数):
+  - 視点モード(既定): 中ボタンドラッグ / トラックパッド2本指で手球中心に視点を回す(左右=回り込み、上下=高さ 3〜85°)、ホイール・↑↓で高さ、Cでキューの真後ろへ。ショット後にボールが止まると真後ろへ戻る(高さは保つ)。
+  - クリックでキュー操作モード(マウス固定・感度は以前の半分。AIMモジュールがオレンジになり「CUE」表示)。移動: 左右=手球中心にキューを回す、上下=先端の上下(撞点Y)。左ドラッグ=キューの平行移動=撞点を上下左右に。中ボタンドラッグ / 2本指=キュー中央をブリッジ(支点)とした回転(手元を右へ→先端は左へ、手元を上へ→先端は下へ。撞点の限界で止まる)。ホイール=0.5度微調整、クリック / Esc=視点モードへ。
+  - Shift を押している間は俯瞰(台の前=2D画面の下側から台全体)。俯瞰中の中ボタンドラッグ / 2本指 / ホイールは台の周りを回る(キュー操作モード中でも)。
+  - 細かい操作は Alt(Option)で1/4(Shift は俯瞰に使うため変更)。
+  - クリックとドラッグは、押している間の移動量 `CLICK_SLOP`(4px)で区別する(離したときに判定)。
+  - トラックパッド2本指(パンジェスチャー)・ホイールの回転の向きと量は実機未確認。逆なら符号・感度定数を調整する。
+- SPINモジュールの矢印ボタンで撞点の X・Y を 0.1 ずつ増減(2D・3Dとも)。
+- ショット後の自動俯瞰: 手球を撞いた瞬間(`GameManager.shot_started`)から、ボールが止まって打てる状態に戻るまで、打つ直前の視点の向きのまま高く引いて台全体を映す。SETTINGS でオン/オフ(既定オン)。Shift の俯瞰(台の前から)が優先。
+
+## 設定画面・REFRAIN画面
+- 画面上部: 左上の歯車ボタン = SETTINGS、右上の REFRAIN ボタン = REFRAIN(中身は未実装、COMING SOON のみ)。
+- 共通部分は `scripts/ui/modal_panel.gd`(開いている間は `get_tree().paused`、パネルだけ `PROCESS_MODE_ALWAYS`。CLOSE / Esc / 外側クリックで閉じる)。シーンは `scenes/ui/settings_panel.tscn` と `refrain_panel.tscn`。
+- 設定値は `scripts/settings/game_settings.gd`(static 変数、`user://settings.cfg` に保存)。表示・操作の好みだけを置き、物理・ルールの値は置かない。設定項目を増やすときはここと `settings_panel.gd/.tscn` に追加する。
+- ドット絵アイコン(歯車・矢印)は `scripts/ui/pixel_icons.gd`。

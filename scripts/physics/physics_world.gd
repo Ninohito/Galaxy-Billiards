@@ -1,0 +1,175 @@
+class_name BilliardPhysicsWorld
+extends Node
+## Physics World: ボールの移動・衝突・クッション・摩擦・ポケット進入判定を管理する。
+## 固定時間刻み(120Hz)で更新し、描画FPSに依存しない。
+## ルール判定は行わない。ポケットへの進入は ball_pocketed シグナルで通知するのみ。
+
+## ボールがポケットに入ったときに発行する(ルール側が購読する)。
+signal ball_pocketed(ball_id: int)
+## 2球が接近衝突したときに発行する(ルール側が購読する)。
+signal balls_collided(ball_a_id: int, ball_b_id: int)
+
+const FIXED_DT: float = 1.0 / 120.0
+## 描画が遅れたときに1フレームで進める最大ステップ数(超えた分は捨てる)。
+const MAX_STEPS_PER_FRAME: int = 8
+## 1サブステップで1球が動く最大距離(ボール半径に対する比)。すり抜け防止と、衝突位置の精度のため。
+## 小さいほど照準線の予測と実際の衝突のずれが減る(0.5 だと的球の向きが数度ずれる)。
+const MAX_MOVE_RATIO: float = 0.1
+const MAX_SUBSTEPS: int = 16
+## 保険の判定: 落ちる深さに、さらにこれだけ外へ出たら落ちた扱いにする(px)。
+const OUT_OF_FIELD_EXTRA: float = 4.0
+
+var balls: Array[BallState] = []
+
+var _accumulator: float = 0.0
+var _pockets: Array[PocketShape] = RailGeometry.build_pockets()
+var _rails: Array[RailCapsule] = RailGeometry.build_capsules()
+
+
+## 物理演算の対象ボールを設定する(状態は呼び出し側と共有する)。
+func setup(states: Array[BallState]) -> void:
+	balls = states
+	_accumulator = 0.0
+
+
+func _process(delta: float) -> void:
+	_accumulator += delta
+	var steps: int = 0
+	while _accumulator >= FIXED_DT and steps < MAX_STEPS_PER_FRAME:
+		step(FIXED_DT)
+		_accumulator -= FIXED_DT
+		steps += 1
+	if steps >= MAX_STEPS_PER_FRAME:
+		_accumulator = 0.0
+
+
+## 固定時間 dt だけ進める。速いボールがすり抜けないよう内部で分割する。
+func step(dt: float) -> void:
+	var max_speed: float = _get_max_speed()
+	if max_speed <= 0.0:
+		return
+	var max_move: float = TableGeometry.BALL_RADIUS * MAX_MOVE_RATIO
+	var substeps: int = clampi(ceili(max_speed * dt / max_move), 1, MAX_SUBSTEPS)
+	var sub_dt: float = dt / float(substeps)
+	for _i in range(substeps):
+		_substep(sub_dt)
+
+
+func get_ball(ball_id: int) -> BallState:
+	for state in balls:
+		if state.ball_id == ball_id:
+			return state
+	return null
+
+
+## 指定ボールの速度を設定する(ショットの初速付与など。呼び出すのはShot Controller側)。
+func set_ball_velocity(ball_id: int, velocity: Vector2) -> void:
+	var state: BallState = get_ball(ball_id)
+	if state != null and not state.is_pocketed:
+		state.velocity = velocity
+
+
+## 盤上に動いているボールがあるか。
+func is_any_moving() -> bool:
+	for state in balls:
+		if not state.is_pocketed and state.velocity != Vector2.ZERO:
+			return true
+	return false
+
+
+func _get_max_speed() -> float:
+	var max_speed: float = 0.0
+	for state in balls:
+		if not state.is_pocketed:
+			max_speed = maxf(max_speed, state.velocity.length())
+	return max_speed
+
+
+func _substep(sub_dt: float) -> void:
+	# 1. 移動(転がり回転も更新する)
+	for state in balls:
+		if not state.is_pocketed:
+			var move: Vector2 = state.velocity * sub_dt
+			state.position += move
+			BallRotation.roll(state, move)
+	# 2. ボール同士の衝突(同一サブステップ内の複数接触を安定順序で処理・通知する)
+	_resolve_ball_collisions()
+	# 3. ポケット判定(クッションより先に行う。口の線を十分に越えたボールは落ちる)
+	for state in balls:
+		if not state.is_pocketed:
+			_check_pocket(state)
+	# 4. クッション・ツノ(ジョー)との衝突。ツノに当たれば、その形に応じて反射する
+	for state in balls:
+		if not state.is_pocketed:
+			CushionCollision.resolve(state, _rails, TableGeometry.PLAYFIELD_SIZE)
+			_check_out_of_field(state)
+	# 5. 摩擦
+	for state in balls:
+		if not state.is_pocketed:
+			FrictionModel.apply(state, sub_dt)
+
+
+func _resolve_ball_collisions() -> void:
+	var contacts: Array[Dictionary] = []
+	for i in range(balls.size()):
+		var a: BallState = balls[i]
+		if a.is_pocketed:
+			continue
+		for j in range(i + 1, balls.size()):
+			var b: BallState = balls[j]
+			if b.is_pocketed:
+				continue
+			var min_dist: float = a.radius + b.radius
+			if a.position.distance_squared_to(b.position) >= min_dist * min_dist:
+				continue
+			var lead: float = BallCollision.get_approach_lead(a, b)
+			contacts.append({
+				"a": a,
+				"b": b,
+				"lead": lead,
+				"low_id": mini(a.ball_id, b.ball_id),
+				"high_id": maxi(a.ball_id, b.ball_id),
+			})
+	if contacts.is_empty():
+		return
+	if contacts.size() > 1:
+		contacts.sort_custom(_compare_contacts)
+	for entry in contacts:
+		var a: BallState = entry["a"]
+		var b: BallState = entry["b"]
+		if a.is_pocketed or b.is_pocketed:
+			continue
+		var approaching: bool = BallCollision.get_approach_lead(a, b) >= 0.0
+		if BallCollision.resolve(a, b) and approaching:
+			balls_collided.emit(a.ball_id, b.ball_id)
+
+
+func _compare_contacts(x: Dictionary, y: Dictionary) -> bool:
+	var lx: float = x["lead"]
+	var ly: float = y["lead"]
+	if not is_equal_approx(lx, ly):
+		return lx > ly
+	if x["low_id"] != y["low_id"]:
+		return x["low_id"] < y["low_id"]
+	return x["high_id"] < y["high_id"]
+
+
+func _check_pocket(state: BallState) -> void:
+	for pocket in _pockets:
+		if pocket.is_dropped(state.position):
+			state.is_pocketed = true
+			state.velocity = Vector2.ZERO
+			ball_pocketed.emit(state.ball_id)
+			return
+
+
+## 保険: 落ちる深さを越えても落ちなかったボールが、台の外へ大きくはみ出した場合は、
+## ポケットに落ちたものとして扱う(通常は POCKET_DROP_DEPTH の判定が先に働く)。
+func _check_out_of_field(state: BallState) -> void:
+	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
+	var margin: float = TableGeometry.POCKET_DROP_DEPTH + OUT_OF_FIELD_EXTRA
+	if state.position.x < -margin or state.position.x > size.x + margin \
+			or state.position.y < -margin or state.position.y > size.y + margin:
+		state.is_pocketed = true
+		state.velocity = Vector2.ZERO
+		ball_pocketed.emit(state.ball_id)

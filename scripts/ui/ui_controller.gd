@@ -1,0 +1,641 @@
+class_name UIController
+extends CanvasLayer
+## UI Controller: AIM・SPIN・POWER・SHOOT・SHOT PREVIEW の入力と表示を担当する。
+## UIは物理を直接操作しない。ショットでは ShotData を作り、Shot Controller に渡すだけ。
+##
+## 操作:
+##   AIM    : 台の上でカーソルを動かすと照準が追従。台をクリックで方向を固定/解除。
+##            固定中はマウスホイールで0.5度ずつ微調整。
+##   ASSIST : ゴーストボールと分離角の表示をオン/オフ(照準線そのものは常に表示)。
+##   SPIN   : 円をクリック/ドラッグで撞点を指定。右クリックで中心に戻す。
+##   POWER  : SHOOT(または Enter)でゲージが動き出す。クリック(または Enter)で止めて、その強さで即発射。
+##            ゲージは 0〜200% を往復し、高い値ほど速く動く。右クリックか Esc で中止。
+##            ゲージ中は照準を固定する。
+##   R キー : ボールを初期配置に戻す(簡易リセット。正式なリセットは Milestone 5)。
+##   TAB / VIEWボタン : 主画面を 2D(俯瞰)と 3D(プレイヤー目線)で入れ替える(ViewModeController)。
+##
+## 3D表示のとき(2つのモード):
+##   視点モード(既定):
+##     中ボタンドラッグ / トラックパッド2本指 : 手球を中心に視点を回す(左右=回り込み、上下=視点の高さ)。
+##     ホイール : 視点の高さ(左右スクロールは回り込み)。↑↓ : 視点の高さ。C : キューの真後ろに戻す。
+##     クリック : キュー操作モードへ(AIMモジュールがオレンジ色になり、CUE と表示)。
+##   キュー操作モード(マウスは画面に固定、カーソルは消える。感度は以前の半分):
+##     マウス移動              : 左右 = 手球を中心にキューを回す(照準)、上下 = キュー先端を上下(撞点のY)。
+##     ドラッグ(左ボタン)      : キューを平行移動 = 撞点(SPIN)を上下左右にずらす。SPINの円と連動。
+##     中ボタンドラッグ / 2本指 : ブリッジ(アーチ)をキューの中央に置いたつもりで、そこを支点にキューを回す。
+##                                手元を右へ→先端は左へ(照準と左右の撞点が変わる)、手元を上へ→先端は下へ。
+##     ホイール : 照準の0.5度微調整。Alt(Option) : すべて1/4の細かさ。クリック / Esc : 視点モードへ戻る。
+##   Shift を押している間 : 俯瞰(台全体を前から見る)。中ボタンドラッグ / 2本指 / ホイールで台の周りを回れる。
+##   ショットの後、ボールが止まると視点は新しい手球の真後ろへ戻る(高さは保つ)。
+##   MAP ボタン(AIMモジュール) : 2Dの台全体を補色で画面に重ねる表示のオン/オフ。
+##   キューは構えている間はワイヤーフレーム、SHOOT を押した後(ゲージ・ストローク中)は通常の表示。
+##   ショットの後(ボールが動いている間)は自動で俯瞰になる(打つ直前の向きのまま高く引く)。SETTINGS でオン/オフ。
+##
+## 画面上部: 歯車ボタン = SETTINGS 画面、REFRAIN ボタン = REFRAIN 画面(中身は今後)。開いている間はゲームを一時停止。
+##
+## SPIN の矢印ボタン : 撞点の X・Y を SPIN_BUTTON_STEP ずつ増減(2D・3Dとも)。
+
+## 照準が動くために必要な、手球からカーソルまでの最小距離(px)。
+const MIN_AIM_DISTANCE: float = 4.0
+## 固定中のホイール微調整の角度(ラジアン。約0.5度)。
+const AIM_FINE_STEP: float = 0.008727
+## Alt(Option)を押している間の感度の倍率(Shift は俯瞰に使う)。
+const FINE_FACTOR: float = 0.25
+## SPIN の矢印ボタン1回あたりの撞点の増減。
+const SPIN_BUTTON_STEP: float = 0.1
+## キュー操作モード中の AIM モジュールの色(緑の補色寄りのオレンジ)。
+const CUE_MODE_BG: Color = Color(0.33, 0.14, 0.03, 1.0)
+const CUE_MODE_BORDER: Color = Color(1.0, 0.6, 0.2, 1.0)
+## クリックとドラッグを分ける、押している間の移動量の上限(画面px)。
+const CLICK_SLOP: float = 4.0
+## 3D視点モード: 中ボタンドラッグ1pxあたりの視点の回転(ラジアン、約0.34度)。
+const ORBIT_DRAG_SENSITIVITY: float = 0.006
+## 3D視点モード: ホイール1段あたりの視点の回転(ラジアン、約3度)。
+const ORBIT_WHEEL_STEP: float = 0.05
+## 3D: トラックパッド2本指(パンジェスチャー)の量1あたりの回転(視点 / キュー支点回転)。暫定値。
+const ORBIT_PAN_SENSITIVITY: float = 0.03
+const PIVOT_PAN_SENSITIVITY: float = 0.0008
+## 3Dキュー操作モード: マウス移動1pxあたりのキューの回転(ラジアン、約0.017度。以前の半分)。
+const CUE_AIM_SENSITIVITY: float = 0.0003
+## 3Dキュー操作モード: ドラッグ1pxあたりの撞点の移動量(撞点 -1〜1 に対して)。
+const CUE_SHIFT_SENSITIVITY: float = 0.004
+## 3Dキュー操作モード: 中ボタンドラッグ1pxあたりの、支点まわりのキューの回転(ラジアン)。
+## 手元が 1px あたり約0.025px(ゲーム内)動く量。支点が中央なので先端も同じだけ逆へ振れる。
+const CUE_PIVOT_SENSITIVITY: float = 0.00016
+## 支点(ブリッジ)の位置: キュー先端からキュー全長のこの割合だけ手前。0.5 = キューの中央。
+const PIVOT_POSITION_RATIO: float = 0.5
+
+var aim_direction: Vector2 = Vector2.RIGHT
+var aim_locked: bool = false
+## 3D表示で、キュー操作モードか(マウスは画面に固定され、カーソルは消える)。
+var mouse_aiming: bool = false
+var assist_enabled: bool = true
+var spin_x: float = 0.0
+var spin_y: float = 0.0
+## 最後に発射したときの強さ。まだ打っていなければ未確定。
+var power: float = 0.0
+
+var _power_known: bool = false
+var _locked_before_charge: bool = false
+## 3Dで左ボタンを押している最中か(押したのが盤面上=どのUIにも取られていないときだけ true)と、その間の移動量。
+var _left_pressed: bool = false
+var _left_drag: float = 0.0
+## 3D視点モードで中ボタンドラッグにより視点を回している最中か。
+var _orbiting: bool = false
+## ショット後の自動俯瞰中か(ボールが止まって打てる状態に戻ると解除)。
+var _auto_overview: bool = false
+var _aim_style_normal: StyleBox = null
+var _aim_style_cue: StyleBoxFlat = null
+var _aim_style_is_cue: bool = false
+var _gauge: PowerGauge = PowerGauge.new()
+var _stroke: CueStrokeAnimator = CueStrokeAnimator.new()
+
+@onready var _game: GameManager = $"../GameManager"
+@onready var _physics: BilliardPhysicsWorld = $"../PhysicsWorld"
+@onready var _shot_controller: ShotController = $"../ShotController"
+@onready var _balls_layer: Node2D = $"../Table/Balls"
+@onready var _guide: AimingGuide = $"../Table/AimingGuide"
+@onready var _cue: CueRenderer = $"../Table/Cue"
+@onready var _view_mode: ViewModeController = $"../ViewModeController"
+@onready var _view3d: TableView3D = $"../View3D/SubViewport/TableView3D"
+
+@onready var _aim_angle_label: Label = $Layout/AimBlock/AngleLabel
+@onready var _aim_state_label: Label = $Layout/AimBlock/StateLabel
+@onready var _assist_button: Button = $Layout/AimBlock/AssistButton
+@onready var _spin_control: SpinControl = $Layout/SpinBlock/SpinControl
+@onready var _spin_value_label: Label = $Layout/SpinBlock/SpinValueLabel
+@onready var _power_control: PowerControl = $Layout/PowerBlock/PowerControl
+@onready var _power_value_label: Label = $Layout/PowerBlock/PowerValueLabel
+@onready var _power_hint_label: Label = $Layout/PowerBlock/PowerHintLabel
+@onready var _preview: ShotPreview = $Layout/ShotPreviewBox/ShotPreviewLabel
+@onready var _shoot_button: Button = $Layout/ShootButton
+@onready var _view_button: Button = $Layout/ViewButton
+@onready var _aim_block: Panel = $Layout/AimBlock
+@onready var _aim_title: Label = $Layout/AimBlock/AimBlockTitle
+@onready var _map_button: Button = $Layout/AimBlock/MapButton
+@onready var _spin_buttons: Array[Button] = [
+	$Layout/SpinBlock/SpinXDec, $Layout/SpinBlock/SpinXInc,
+	$Layout/SpinBlock/SpinYDec, $Layout/SpinBlock/SpinYInc,
+]
+@onready var _foul_panel: Panel = $Layout/FoulPanel
+@onready var _foul_label: Label = $Layout/FoulPanel/FoulLabel
+@onready var _settings_button: Button = $Layout/SettingsButton
+@onready var _refrain_button: Button = $Layout/RefrainButton
+@onready var _settings_panel: SettingsPanel = $SettingsPanel
+@onready var _refrain_panel: ModalPanel = $RefrainPanel
+
+
+func _ready() -> void:
+	_spin_control.spin_changed.connect(_on_spin_changed)
+	_assist_button.toggled.connect(_on_assist_toggled)
+	_shoot_button.pressed.connect(_on_shoot_pressed)
+	_game.shot_evaluated.connect(_on_shot_evaluated)
+	_game.shot_started.connect(_clear_foul_banner)
+	_game.shot_started.connect(_on_shot_started)
+	_game.balls_reset.connect(_clear_foul_banner)
+	_view_button.pressed.connect(_view_mode.toggle)
+	_view_mode.mode_changed.connect(_on_view_mode_changed)
+	_map_button.toggled.connect(_on_map_toggled)
+	_assist_button.button_pressed = assist_enabled
+	_map_button.button_pressed = _view_mode.map_visible
+	_map_button.visible = _view_mode.is_3d
+	_foul_panel.visible = false
+	_setup_aim_styles()
+	_setup_spin_buttons()
+	GameSettings.ensure_loaded()
+	_settings_button.icon = PixelIcons.gear()
+	_settings_button.pressed.connect(_open_panel.bind(_settings_panel))
+	_refrain_button.pressed.connect(_open_panel.bind(_refrain_panel))
+
+
+func _process(delta: float) -> void:
+	if _stroke.is_active():
+		_stroke.advance(delta)
+		var impact_shot: ShotData = _stroke.consume_impact_shot()
+		if impact_shot != null:
+			_shot_controller.fire(impact_shot)
+		if not _stroke.is_active():
+			# 3Dでは照準は常に固定扱い(マウスに追従させない)
+			aim_locked = _view_mode.is_3d
+	_game.set_cue_animating(_stroke.is_active())
+
+	var can_shoot: bool = _game.can_shoot()
+	if _gauge.running and not can_shoot:
+		_cancel_charge()
+	# マウス照準が外から解除された場合(ウィンドウのフォーカスが外れた等)や、打てない状態になった場合は終える
+	if mouse_aiming and (not can_shoot or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED):
+		_end_mouse_aim()
+	_gauge.advance(delta)
+	if can_shoot and not aim_locked and not _view_mode.is_3d:
+		_update_aim_from_mouse()
+	_guide.set_aim(aim_direction, can_shoot, aim_locked, assist_enabled)
+	_view3d.set_aim(aim_direction, can_shoot, assist_enabled)
+	if can_shoot:
+		_auto_overview = false
+	var shift_overview: bool = Input.is_key_pressed(KEY_SHIFT)
+	_view3d.set_overview(_view_mode.is_3d and (shift_overview or _auto_overview), shift_overview)
+	_update_cue_visual(can_shoot)
+	_spin_control.input_enabled = not _stroke.is_active()
+	for button in _spin_buttons:
+		button.disabled = _stroke.is_active()
+	_shoot_button.disabled = not can_shoot
+	_shoot_button.text = "STOP" if _gauge.running else "SHOOT"
+	_refresh_labels()
+
+
+## ゲージを止める操作は、ボタンなど他のUIより先に受け取る(タイミングを正確にするため)。
+## 3Dのマウス移動・ボタンを離す操作・2本指ジェスチャーも、ここで先に受け取る。
+func _input(event: InputEvent) -> void:
+	if _view_mode.is_3d and _input_3d(event):
+		get_viewport().set_input_as_handled()
+		return
+	if not _gauge.running:
+		return
+	var mouse: InputEventMouseButton = event as InputEventMouseButton
+	if mouse != null and mouse.pressed:
+		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			_stop_and_fire()
+			get_viewport().set_input_as_handled()
+		elif mouse.button_index == MOUSE_BUTTON_RIGHT:
+			_cancel_charge()
+			get_viewport().set_input_as_handled()
+		return
+	var key: InputEventKey = event as InputEventKey
+	if key != null and key.pressed and not key.echo:
+		if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
+			_stop_and_fire()
+			get_viewport().set_input_as_handled()
+		elif key.keycode == KEY_ESCAPE:
+			_cancel_charge()
+			get_viewport().set_input_as_handled()
+
+
+## 3D表示の入力(マウス移動・ボタンを離す・2本指・Esc)。処理したら true。
+## ボタンを押す操作は、UIのボタンを優先するため _unhandled_input で受ける。
+func _input_3d(event: InputEvent) -> bool:
+	var motion: InputEventMouseMotion = event as InputEventMouseMotion
+	if motion != null:
+		var rel: Vector2 = motion.screen_relative
+		var fine: float = FINE_FACTOR if motion.alt_pressed else 1.0
+		var overview: bool = motion.shift_pressed or Input.is_key_pressed(KEY_SHIFT)
+		# 俯瞰中の中ボタンドラッグは、キュー操作モードでも視点(台の周り)を回す
+		if overview and motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			_view3d.orbit_camera(-rel.x * ORBIT_DRAG_SENSITIVITY * fine, rel.y * ORBIT_DRAG_SENSITIVITY * fine)
+			return true
+		if mouse_aiming:
+			if motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+				_pivot_cue(-rel.x * CUE_PIVOT_SENSITIVITY * fine)
+				_pivot_cue_vertical(rel.y * CUE_PIVOT_SENSITIVITY * fine)
+			elif _left_pressed and motion.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				_left_drag += rel.length()
+				if _left_drag > CLICK_SLOP:
+					_shift_cue(Vector2(rel.x, -rel.y) * CUE_SHIFT_SENSITIVITY * fine)
+			else:
+				# 左右: 右へ動かすと、後ろから見て右へ回る(画面座標は Y が下向きなので + 回転)
+				aim_direction = aim_direction.rotated(rel.x * CUE_AIM_SENSITIVITY * fine)
+				# 上下: 上へ動かすと先端が上がる(撞点のYが増える)
+				_shift_cue(Vector2(0.0, -rel.y * CUE_SHIFT_SENSITIVITY * fine))
+			return true
+		if _left_pressed:
+			_left_drag += rel.length()
+		if _orbiting:
+			# つかんで回す感覚: 右へドラッグで視点は左へ回り込み、下へドラッグで視点が高くなる
+			_view3d.orbit_camera(-rel.x * ORBIT_DRAG_SENSITIVITY * fine, rel.y * ORBIT_DRAG_SENSITIVITY * fine)
+			return true
+		return false
+
+	var pan: InputEventPanGesture = event as InputEventPanGesture
+	if pan != null:
+		var pan_fine: float = FINE_FACTOR if pan.alt_pressed else 1.0
+		var pan_overview: bool = pan.shift_pressed or Input.is_key_pressed(KEY_SHIFT)
+		if mouse_aiming and not pan_overview:
+			_pivot_cue(-pan.delta.x * PIVOT_PAN_SENSITIVITY * pan_fine)
+			_pivot_cue_vertical(pan.delta.y * PIVOT_PAN_SENSITIVITY * pan_fine)
+		else:
+			_view3d.orbit_camera(-pan.delta.x * ORBIT_PAN_SENSITIVITY * pan_fine,
+					-pan.delta.y * ORBIT_PAN_SENSITIVITY * pan_fine)
+		return true
+
+	var button: InputEventMouseButton = event as InputEventMouseButton
+	if button != null and not button.pressed:
+		if button.button_index == MOUSE_BUTTON_MIDDLE:
+			_orbiting = false
+		elif button.button_index == MOUSE_BUTTON_LEFT and _left_pressed:
+			_left_pressed = false
+			if _left_drag <= CLICK_SLOP:
+				_toggle_mouse_aim()
+			return true
+		return false
+
+	var key: InputEventKey = event as InputEventKey
+	if mouse_aiming and key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
+		_end_mouse_aim()
+		return true
+	return false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var mouse: InputEventMouseButton = event as InputEventMouseButton
+	if mouse != null and mouse.pressed:
+		if _view_mode.is_3d:
+			_unhandled_press_3d(mouse)
+			return
+		match mouse.button_index:
+			MOUSE_BUTTON_LEFT:
+				_toggle_aim_lock()
+			MOUSE_BUTTON_WHEEL_UP:
+				_fine_adjust_aim(-1.0)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				_fine_adjust_aim(1.0)
+		return
+	var key: InputEventKey = event as InputEventKey
+	if key != null and key.pressed:
+		if _view_mode.is_3d and (key.keycode == KEY_UP or key.keycode == KEY_DOWN):
+			_view3d.adjust_camera_pitch(1 if key.keycode == KEY_UP else -1)  # 押しっぱなしで連続
+			return
+		if key.echo:
+			return
+		if _view_mode.is_3d and key.keycode == KEY_C:
+			_view3d.reset_camera_orbit()
+		elif key.keycode == KEY_R:
+			_end_mouse_aim()
+			_cancel_charge()
+			_stroke.cancel()
+			_game.set_cue_animating(false)
+			_game.setup_balls()
+			aim_locked = _view_mode.is_3d
+		elif key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
+			_start_charge()
+
+
+## 3D表示で、どのUIにも取られなかったボタンを押す操作。
+func _unhandled_press_3d(mouse: InputEventMouseButton) -> void:
+	var factor: float = mouse.factor if mouse.factor > 0.0 else 1.0
+	match mouse.button_index:
+		MOUSE_BUTTON_LEFT:
+			# クリック(ほぼ動かさずに離す)かどうかは、離したときに判定する
+			_left_pressed = true
+			_left_drag = 0.0
+		MOUSE_BUTTON_MIDDLE:
+			_orbiting = not mouse_aiming
+		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+			var wheel_dir: float = -1.0 if mouse.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
+			if mouse_aiming and not Input.is_key_pressed(KEY_SHIFT):
+				_fine_adjust_aim(wheel_dir)
+			else:
+				# ホイールを上へ回すと視点が高くなる
+				_view3d.orbit_camera(0.0, -wheel_dir * ORBIT_WHEEL_STEP * factor)
+		MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT:
+			if not mouse_aiming or Input.is_key_pressed(KEY_SHIFT):
+				var side: float = -1.0 if mouse.button_index == MOUSE_BUTTON_WHEEL_LEFT else 1.0
+				_view3d.orbit_camera(side * ORBIT_WHEEL_STEP * factor, 0.0)
+
+
+## キューを平行移動する(向きは変えず、先端が手球に当たる位置 = 撞点をずらす)。delta は撞点の単位。
+func _shift_cue(delta: Vector2) -> void:
+	if not _can_handle_cue():
+		return
+	_spin_control.set_spin(spin_x + delta.x, spin_y + delta.y)
+
+
+## ブリッジ(支点)をキューの中央に置いたつもりで、キューを angle だけ回す(+で上から見て時計回り)。
+## 支点は動かないので、先端は横に振れ、照準の向きと左右の撞点が一緒に変わる。
+## 先端が撞点の限界(ShotData.MAX_TIP_OFFSET_RATIO)を越える分は回さない。
+func _pivot_cue(angle: float) -> void:
+	if not _can_handle_cue() or is_zero_approx(angle):
+		return
+	var r: float = TableGeometry.BALL_RADIUS
+	var max_offset: float = r * ShotData.MAX_TIP_OFFSET_RATIO
+	var offset: float = spin_x * max_offset
+	var new_offset: float = _pivot_offset(angle, offset, r)
+	var limit: float = max_offset * signf(new_offset)
+	if absf(new_offset) > max_offset and not is_equal_approx(new_offset, offset):
+		# 限界までの分だけ回す(小さな角度ではずれは角度にほぼ比例する)
+		angle *= clampf((limit - offset) / (new_offset - offset), 0.0, 1.0)
+		new_offset = clampf(_pivot_offset(angle, offset, r), -max_offset, max_offset)
+	aim_direction = aim_direction.rotated(angle)
+	_spin_control.set_spin(new_offset / max_offset, spin_y)
+
+
+## 支点(キュー中央)を中心にキューを上下に回す(手元を上げると先端が下がる)。angle は支点まわりの回転(ラジアン、+で手元が下がる)。
+## キューの傾き(ジャンプ)は扱わないので、先端の上下 = 撞点のYだけを変える。
+func _pivot_cue_vertical(angle: float) -> void:
+	if not _can_handle_cue() or is_zero_approx(angle):
+		return
+	var max_offset: float = TableGeometry.BALL_RADIUS * ShotData.MAX_TIP_OFFSET_RATIO
+	var pivot_distance: float = TableGeometry.get_cue_length() * PIVOT_POSITION_RATIO
+	# 手元が下がる(+)と、支点の反対側の先端は同じだけ上がる
+	_spin_control.set_spin(spin_x, spin_y + pivot_distance * angle / max_offset)
+
+
+## 支点まわりに angle 回した後の、キューの線と手球の中心の左右のずれ(px、右が+)。
+## 座標は手球の中心が原点、現在の照準方向を +X とする。
+func _pivot_offset(angle: float, offset: float, r: float) -> float:
+	var tip: Vector2 = Vector2(-sqrt(maxf(r * r - offset * offset, 0.0)), offset)
+	var pivot_distance: float = TableGeometry.get_cue_length() * PIVOT_POSITION_RATIO
+	var bridge: Vector2 = tip - Vector2.RIGHT * pivot_distance
+	var new_dir: Vector2 = Vector2.RIGHT.rotated(angle)
+	var new_right: Vector2 = Vector2(-new_dir.y, new_dir.x)
+	# 支点を通り new_dir を向く線の、手球の中心からの左右のずれ
+	return bridge.dot(new_right)
+
+
+func _can_handle_cue() -> bool:
+	return mouse_aiming and not _stroke.is_active() and not _gauge.running and _game.can_shoot()
+
+
+## 現在の設定から ShotData を作る。強さは、ゲージ中は現在値、それ以外は最後に打った値。
+func build_shot_data() -> ShotData:
+	var data: ShotData = ShotData.new()
+	data.aim_direction = aim_direction
+	data.spin_x = spin_x
+	data.spin_y = spin_y
+	data.power = _gauge.value if _gauge.running else power
+	return data
+
+
+func _on_shoot_pressed() -> void:
+	if _gauge.running:
+		return  # 止める操作は _input で処理済み
+	_start_charge()
+
+
+func _on_assist_toggled(pressed: bool) -> void:
+	assist_enabled = pressed
+
+
+func _on_spin_changed(x: float, y: float) -> void:
+	spin_x = x
+	spin_y = y
+
+
+func _on_shot_evaluated(fouls: Array[NineBallRules.FoulReason]) -> void:
+	var msg: String = NineBallRules.format_foul_message(fouls)
+	if msg.is_empty():
+		_clear_foul_banner()
+		return
+	_foul_label.text = msg
+	_foul_panel.visible = true
+
+
+## ショットが打たれた(手球に当たった)とき。設定がオンなら3Dの視点を自動で俯瞰にする。
+func _on_shot_started() -> void:
+	_auto_overview = _view_mode.is_3d and GameSettings.auto_overview_after_shot
+
+
+## SETTINGS / REFRAIN 画面を開く。操作中のキュー・ゲージは解除する(開いている間はゲームが止まる)。
+func _open_panel(panel: ModalPanel) -> void:
+	if _settings_panel.is_open() or _refrain_panel.is_open():
+		return
+	_end_mouse_aim()
+	_cancel_charge()
+	_left_pressed = false
+	_orbiting = false
+	panel.open()
+
+
+func _clear_foul_banner() -> void:
+	_foul_panel.visible = false
+	_foul_label.text = ""
+
+
+## 主画面が切り替わったとき。3Dでは照準を固定扱いにし、2Dに戻っても照準が飛ばないよう固定のまま渡す。
+func _on_view_mode_changed(is_3d: bool) -> void:
+	_end_mouse_aim()
+	_left_pressed = false
+	_orbiting = false
+	if not _stroke.is_active():
+		aim_locked = true
+	_view_button.text = "TAB: 2D VIEW" if is_3d else "TAB: 3D VIEW"
+	_map_button.visible = is_3d
+
+
+## 3Dのキュー操作モードのオン/オフ(クリック)。
+func _toggle_mouse_aim() -> void:
+	if mouse_aiming:
+		_end_mouse_aim()
+		return
+	if _stroke.is_active() or _gauge.running or not _game.can_shoot():
+		return
+	mouse_aiming = true
+	_orbiting = false
+	aim_locked = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _end_mouse_aim() -> void:
+	if not mouse_aiming:
+		return
+	mouse_aiming = false
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## ゲージを動かし始める。照準はこの間固定する。
+func _start_charge() -> void:
+	if _gauge.running or _stroke.is_active() or not _game.can_shoot():
+		return
+	_end_mouse_aim()  # ゲージを止めるクリックのため、カーソルを戻す
+	_locked_before_charge = aim_locked
+	aim_locked = true
+	_gauge.start()
+
+
+## ゲージを止め、確定した強さでストロークアニメーションを開始する(発射はインパクト時)。
+func _stop_and_fire() -> void:
+	power = _gauge.stop()
+	_power_known = true
+	_clear_foul_banner()
+	var cue_ball: BallState = _physics.get_ball(0)
+	if cue_ball == null or cue_ball.is_pocketed:
+		aim_locked = false
+		return
+	_stroke.start(build_shot_data(), cue_ball.position)
+	_game.set_cue_animating(true)
+
+
+## ゲージを中止する(発射しない)。
+func _cancel_charge() -> void:
+	if not _gauge.running:
+		return
+	_gauge.stop()
+	aim_locked = _locked_before_charge
+
+
+func _update_cue_visual(can_shoot: bool) -> void:
+	var spin: Vector2 = Vector2(spin_x, spin_y)
+	if _stroke.is_active() and _stroke.shot_data != null:
+		var data: ShotData = _stroke.shot_data
+		_cue.set_cue_state(
+			true,
+			_stroke.origin_position,
+			data.aim_direction,
+			_stroke.tip_distance,
+			_stroke.dissolve_progress
+		)
+		_view3d.set_cue_state(
+			true,
+			_stroke.origin_position,
+			data.aim_direction,
+			_stroke.tip_distance,
+			_stroke.dissolve_progress,
+			Vector2(data.spin_x, data.spin_y),
+			true
+		)
+		return
+	var cue_ball: BallState = _physics.get_ball(0)
+	if not can_shoot or cue_ball == null or cue_ball.is_pocketed:
+		_cue.set_cue_state(false, Vector2.ZERO, aim_direction)
+		_view3d.set_cue_state(false, Vector2.ZERO, aim_direction)
+		return
+	# 3Dでは打てる間は常にキューを構える。2D(ミニマップ含む)は照準を固定したときだけ表示する。
+	# 3Dのキューは、構えている間はワイヤーフレーム、SHOOT を押した後(ゲージ中)は通常の表示
+	_view3d.set_cue_state(
+			true, cue_ball.position, aim_direction, CueRenderer.REST_TIP_DISTANCE, 0.0, spin, _gauge.running)
+	if aim_locked:
+		_cue.set_cue_state(true, cue_ball.position, aim_direction, CueRenderer.REST_TIP_DISTANCE)
+	else:
+		_cue.set_cue_state(false, Vector2.ZERO, aim_direction)
+
+
+## 台の矩形(レール込み)。プレイフィールド座標。
+func _table_rect() -> Rect2:
+	return Rect2(-TableGeometry.get_playfield_origin(), TableGeometry.get_outer_size())
+
+
+func _update_aim_from_mouse() -> void:
+	var cue: BallState = _physics.get_ball(0)
+	if cue == null:
+		return
+	var mouse_pos: Vector2 = _balls_layer.get_local_mouse_position()
+	if not _table_rect().has_point(mouse_pos):
+		return  # 台の外(UI上など)では、最後の照準を保つ
+	var to_mouse: Vector2 = mouse_pos - cue.position
+	if to_mouse.length() < MIN_AIM_DISTANCE:
+		return
+	aim_direction = to_mouse.normalized()
+
+
+func _toggle_aim_lock() -> void:
+	if _stroke.is_active() or not _game.can_shoot():
+		return
+	if not _table_rect().has_point(_balls_layer.get_local_mouse_position()):
+		return
+	aim_locked = not aim_locked
+
+
+## direction: -1 で反時計回り(画面上)、+1 で時計回り。ゲージ・ストローク中は固定。
+func _fine_adjust_aim(direction: float) -> void:
+	if aim_locked and not _gauge.running and not _stroke.is_active() and _game.can_shoot():
+		aim_direction = aim_direction.rotated(direction * AIM_FINE_STEP)
+
+
+func _refresh_labels() -> void:
+	_aim_angle_label.text = "%.1f deg" % ShotPreview.angle_degrees(aim_direction)
+	_update_aim_style()
+	if _stroke.is_active():
+		_aim_state_label.text = "STROKING"
+	elif _view_mode.is_3d:
+		_aim_state_label.text = (
+				"CUE  DRAG:SPIN  MID:PIVOT" if mouse_aiming else "VIEW  MID-DRAG  CLICK:CUE")
+	else:
+		_aim_state_label.text = "LOCKED  WHEEL: FINE" if aim_locked else "FREE  CLICK: LOCK"
+	_assist_button.text = "ASSIST ON" if assist_enabled else "ASSIST OFF"
+	_map_button.text = "MAP ON" if _view_mode.map_visible else "MAP OFF"
+	_spin_value_label.text = "X %s\nY %s" % [ShotPreview.signed(spin_x), ShotPreview.signed(spin_y)]
+
+	var shown_power: float = _gauge.value if _gauge.running else power
+	_power_control.value = shown_power
+	_power_control.charging = _gauge.running
+	var power_text: String = "--"
+	if _gauge.running or _power_known:
+		power_text = "%d%%" % roundi(shown_power * 100.0)
+	_power_value_label.text = power_text
+	if _stroke.is_active():
+		_power_hint_label.text = "SHOOTING..."
+	elif _gauge.running:
+		_power_hint_label.text = "CLICK: STOP & FIRE  ESC: CANCEL"
+	else:
+		_power_hint_label.text = "SHOOT: START GAUGE"
+	_preview.show_shot(build_shot_data(), power_text)
+
+
+## AIMモジュールの色: キュー操作モードの間だけオレンジにする。
+func _setup_aim_styles() -> void:
+	_aim_style_normal = _aim_block.get_theme_stylebox("panel")
+	_aim_style_cue = StyleBoxFlat.new()
+	_aim_style_cue.bg_color = CUE_MODE_BG
+	_aim_style_cue.border_color = CUE_MODE_BORDER
+	_aim_style_cue.set_border_width_all(1)
+
+
+func _update_aim_style() -> void:
+	var cue_mode: bool = _view_mode.is_3d and mouse_aiming
+	if cue_mode == _aim_style_is_cue:
+		return
+	_aim_style_is_cue = cue_mode
+	_aim_block.add_theme_stylebox_override("panel", _aim_style_cue if cue_mode else _aim_style_normal)
+	_aim_title.text = "CUE" if cue_mode else "AIM"
+
+
+func _on_map_toggled(pressed: bool) -> void:
+	_view_mode.set_map_visible(pressed)
+
+
+## SPIN の矢印ボタン(X-, X+, Y-, Y+)。矢印はドット絵のアイコンを作って付ける。
+func _setup_spin_buttons() -> void:
+	var dirs: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.UP]
+	var steps: Array[Vector2] = [
+		Vector2(-SPIN_BUTTON_STEP, 0.0), Vector2(SPIN_BUTTON_STEP, 0.0),
+		Vector2(0.0, -SPIN_BUTTON_STEP), Vector2(0.0, SPIN_BUTTON_STEP),
+	]
+	for i in range(_spin_buttons.size()):
+		var button: Button = _spin_buttons[i]
+		button.icon = PixelIcons.arrow(dirs[i])
+		button.pressed.connect(_on_spin_step.bind(steps[i]))
+
+
+func _on_spin_step(step: Vector2) -> void:
+	if _stroke.is_active():
+		return
+	_spin_control.set_spin(clampf(spin_x + step.x, -1.0, 1.0), clampf(spin_y + step.y, -1.0, 1.0))

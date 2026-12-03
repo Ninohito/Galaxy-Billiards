@@ -1,0 +1,129 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/settings_panel.gd" id="1_script"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_module"]
+bg_color = Color(0.055, 0.29, 0.15, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.3, 0.9, 0.45, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_module_dim"]
+bg_color = Color(0.03, 0.17, 0.09, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.55, 0.3, 1)
+
+[node name="SettingsPanel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 0
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+color = Color(0.02, 0.01, 0.06, 0.6)
+
+[node name="Window" type="Panel" parent="."]
+layout_mode = 0
+offset_left = 200.0
+offset_top = 80.0
+offset_right = 440.0
+offset_bottom = 220.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_module")
+
+[node name="Title" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 4.0
+offset_right = 160.0
+offset_bottom = 20.0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 12
+text = "SETTINGS"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="CloseButton" type="Button" parent="Window"]
+layout_mode = 0
+offset_left = 182.0
+offset_top = 5.0
+offset_right = 234.0
+offset_bottom = 19.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+text = "CLOSE"
+
+[node name="AutoOverviewLabel" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 30.0
+offset_right = 170.0
+offset_bottom = 44.0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+text = "AUTO OVERVIEW AFTER SHOT (3D)"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="AutoOverviewButton" type="Button" parent="Window"]
+layout_mode = 0
+offset_left = 182.0
+offset_top = 30.0
+offset_right = 234.0
+offset_bottom = 44.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+toggle_mode = true
+button_pressed = true
+text = "ON"
+
+[node name="AutoOverviewHint" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 44.0
+offset_right = 232.0
+offset_bottom = 66.0
+theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+text = "AFTER THE SHOT, THE 3D CAMERA PULLS UP\nTO SHOW THE WHOLE TABLE UNTIL BALLS STOP."
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="MoreLabel" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 120.0
+offset_right = 232.0
+offset_bottom = 134.0
+theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+text = "MORE SETTINGS COMING SOON"
+horizontal_alignment = 1
+vertical_alignment = 1
