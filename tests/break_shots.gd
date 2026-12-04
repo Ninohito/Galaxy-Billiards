@@ -90,9 +90,44 @@ func _init() -> void:
 				roundi(ShotController.shot_speed(power, kind)),
 				float(total_in) / float(JITTER_DEG.size()), detail.strip_edges(), nine_in, scratches,
 				legal_first, JITTER_DEG.size(), max_time])
+	problems += _check_mirror(world, layout_source)
 	layout_source.free()
 	print("problems=%d" % problems)
 	quit()
+
+
+## まっすぐのブレイクを照準 +a / -a で打ち、結果が台の中心線で左右反転になっているか(同時衝突の処理の確認)。
+## ラックは中心線に対して 2⇔3、4⇔5、6⇔7 が入れ替わる配置。
+func _check_mirror(world: BilliardPhysicsWorld, layout_source: GameManager) -> int:
+	var mirror_id: Dictionary = {0: 0, 1: 1, 2: 3, 3: 2, 4: 5, 5: 4, 6: 7, 7: 6, 8: 8, 9: 9}
+	var h: float = TableGeometry.PLAYFIELD_SIZE.y
+	var count: int = 0
+	for angle in [0.2, 0.4]:
+		var results: Array[Dictionary] = []
+		for sign_value in [1.0, -1.0]:
+			var states: Array[BallState] = layout_source._create_initial_layout()
+			world.setup(states)
+			var dir: Vector2 = (states[1].position - states[0].position).normalized().rotated(deg_to_rad(angle * sign_value))
+			world.set_ball_velocity(0, dir * ShotController.shot_speed(2.0, CueType.Kind.BREAK))
+			var steps: int = 0
+			while world.is_any_moving() and steps < MAX_STEPS:
+				world.step(BilliardPhysicsWorld.FIXED_DT)
+				steps += 1
+			var final: Dictionary = {}
+			for st in states:
+				final[st.ball_id] = st.position if not st.is_pocketed else Vector2(-1000.0, -1000.0)
+			results.append(final)
+		var worst: float = 0.0
+		for id in mirror_id.keys():
+			var p: Vector2 = results[0][id]
+			var q: Vector2 = results[1][mirror_id[id]]
+			if q.x > -999.0:
+				q.y = h - q.y
+			worst = maxf(worst, p.distance_to(q))
+		print("mirror check +/-%.1f deg: worst mismatch %.2fpx" % [angle, worst])
+		if worst > 1.0:
+			count += 1
+	return count
 
 
 func _check(states: Array[BallState]) -> int:

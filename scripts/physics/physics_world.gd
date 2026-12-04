@@ -18,6 +18,9 @@ const MAX_MOVE_RATIO: float = 0.1
 const MAX_SUBSTEPS: int = 24  # ブレイクキューの最高速(約1200px/s)でも MAX_MOVE_RATIO を守れる数
 ## 保険の判定: 落ちる深さに、さらにこれだけ外へ出たら落ちた扱いにする(px)。
 const OUT_OF_FIELD_EXTRA: float = 4.0
+## 同じ瞬間の接触とみなす、接触し始めた時刻の差(秒)。実際の球どうしの衝突が続く時間(約0.2〜0.3ミリ秒)の目安。
+## この間に重なって起きた接触は、まとめて同時に解く(BallCollision.resolve_group)。暫定値。
+const SIMULTANEOUS_WINDOW: float = 0.00025
 
 var balls: Array[BallState] = []
 
@@ -135,14 +138,46 @@ func _resolve_ball_collisions() -> void:
 		return
 	if contacts.size() > 1:
 		contacts.sort_custom(_compare_contacts)
-	for entry in contacts:
+	# 接触の早い順に解く。SIMULTANEOUS_WINDOW 内に始まった接触はまとめて同時に解く(BallCollision.resolve_group)
+	var i: int = 0
+	while i < contacts.size():
+		var group_end: int = i + 1
+		var lead: float = contacts[i]["lead"]
+		if lead >= 0.0:
+			while group_end < contacts.size() and _is_same_moment(lead, contacts[group_end]["lead"]):
+				group_end += 1
+		if group_end - i == 1:
+			var a: BallState = contacts[i]["a"]
+			var b: BallState = contacts[i]["b"]
+			var approaching: bool = BallCollision.get_approach_lead(a, b) >= 0.0
+			if BallCollision.resolve(a, b) and approaching:
+				balls_collided.emit(a.ball_id, b.ball_id)
+		else:
+			_resolve_simultaneous(contacts.slice(i, group_end))
+		i = group_end
+
+
+## lead は「どれだけ前に接触し始めたか」(秒、大きいほど早い)。グループの最初の接触から窓の中なら同時。
+func _is_same_moment(first_lead: float, lead: float) -> bool:
+	return lead >= 0.0 and first_lead - lead <= SIMULTANEOUS_WINDOW
+
+
+func _resolve_simultaneous(group: Array) -> void:
+	var pairs: Array = []
+	for entry in group:
 		var a: BallState = entry["a"]
 		var b: BallState = entry["b"]
-		if a.is_pocketed or b.is_pocketed:
-			continue
-		var approaching: bool = BallCollision.get_approach_lead(a, b) >= 0.0
-		if BallCollision.resolve(a, b) and approaching:
-			balls_collided.emit(a.ball_id, b.ball_id)
+		# 前の組を解いたことで、もう近づいていない組は重なりの補正だけにする
+		if BallCollision.get_approach_lead(a, b) >= 0.0:
+			pairs.append([a, b])
+		else:
+			BallCollision.separate(a, b)
+	if pairs.size() == 1:
+		BallCollision.resolve(pairs[0][0], pairs[0][1])
+	elif pairs.size() > 1:
+		BallCollision.resolve_group(pairs)
+	for pair in pairs:
+		balls_collided.emit((pair[0] as BallState).ball_id, (pair[1] as BallState).ball_id)
 
 
 func _compare_contacts(x: Dictionary, y: Dictionary) -> bool:
