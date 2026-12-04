@@ -96,13 +96,14 @@
 - 主画面を TAB(または右上の VIEW ボタン)で 2D⇔3D 入れ替え(`scripts/ui/view_mode_controller.gd`)。起動時は3D表示(ユーザー指示)。
 - 3D表示中のマップ表示: 2Dの台(Table ノード)を透明背景の `MapViewport` へ移して描き、`MapOverlay` が補色・半透明で画面全体に重ねる(`shaders/map_overlay.gdshader`、風来のシレン風)。AIMモジュールの MAP ボタンでオン/オフ。2Dに戻すと Table を元の位置へ戻す。CanvasGroup は Compatibility レンダラーで台の描画が消えたため不採用。
   - マップ上のボールも基本は補色・半透明。カーソルを合わせた球とその NEXT の球だけ、`MapBallHighlight`(`scripts/rendering/map_ball_highlight.gd`、Main の MapOverlay の直後)が通常の色で上に重ねる。どの球かは SelectionTag の target / next_target を読むだけ。
-  - ホバー判定(`ball_hover.gd`)は主画面のカーソル位置を台の座標へ直して使うので、マップ表示中も効く。キュー操作モード(カーソル固定)中は出さない。
+  - ホバー判定(`ball_hover.gd`)は、3Dではまず3D画面の球(`TableView3D.pick_ball`、レイと球の交差)を調べ、無ければマップ表示中のときだけマップ上の球を調べる。キュー操作モード(カーソル固定)中は出さない。
+  - 3D画面のタグ: `BallTagOverlay3D`(`scripts/rendering/view3d/ball_tag_overlay_3d.gd`、Main の MapBallHighlight の次)が SelectionTag の target / next_target を読み、`TableView3D.project_ball` で画面へ投影して同じ見た目(番号タグ・NEXT)を不透明度80%で描く。タグの枠は重ね塗りしない(`BallSelectionTag._framed_rect`)。
 - 3D描画は `scripts/rendering/view3d/`: `table_view_3d.gd`(台・ボール・キュー・照準線。SubViewport `View3D` 内、背景透過で2Dの星空が見える)、`camera_rig_3d.gd`、`view_3d_mapping.gd`(2D⇔3D座標。3D: X=2Dのx, Y=上, Z=2Dのy, 1単位=1px)、`ball_texture_3d.gd` + `shaders/ball_3d.gdshader`(模様は `BallRenderer.surface_color` を共有し、`orientation` で転がる)。
 - 台の形は `RailGeometry` を2Dと共有(クッション・ツノは同じカプセルを壁として立てる)。配色は2Dと同じ値。
 - 3Dのキュー: 構えている間はワイヤーフレーム(水色、キュー越しに厚みが見える)、SHOOT を押した後(ゲージ・ストローク中)は通常の表示。撞点の位置を突くように描く(撞点1.0 = 半径×`ShotData.MAX_TIP_OFFSET_RATIO`(0.6))。カメラに近い部分はディザで透かす。
 - 3Dの操作(`ui_controller.gd` 先頭のコメントと定数):
   - 視点モード(既定): 中ボタンドラッグ / トラックパッド2本指で手球中心に視点を回す(左右=回り込み、上下=高さ 3〜85°)、ホイール・↑↓で高さ、Cでキューの真後ろへ。ショット後にボールが止まると真後ろへ戻る(高さは保つ)。
-  - クリックでキュー操作モード(マウス固定・感度は以前の半分。AIMモジュールがオレンジになり「CUE」表示)。移動: 左右=手球中心にキューを回す、上下=先端の上下(撞点Y)。左ドラッグ=キューの平行移動=撞点を上下左右に。中ボタンドラッグ / 2本指=キュー中央をブリッジ(支点)とした回転(手元を右へ→先端は左へ、手元を上へ→先端は下へ。撞点の限界で止まる)。ホイール=0.5度微調整、クリック / Esc=視点モードへ。
+  - 台の上(レール・球を含む。`TableView3D.is_on_table`)をクリックでキュー操作モード(台の外のクリックでは入らない)(マウス固定・感度は以前の半分。AIMモジュールがオレンジになり「CUE」表示)。移動: 左右=手球中心にキューを回す、上下=先端の上下(撞点Y)。左ドラッグ=キューの平行移動=撞点を上下左右に。中ボタンドラッグ / 2本指=キュー中央をブリッジ(支点)とした回転(手元を右へ→先端は左へ、手元を上へ→先端は下へ。撞点の限界で止まる)。ホイール=0.5度微調整、クリック / Esc=視点モードへ。
   - Shift を押している間は俯瞰(台の前=2D画面の下側から台全体)。俯瞰中の中ボタンドラッグ / 2本指 / ホイールは台の周りを回る(キュー操作モード中でも)。
   - 細かい操作は Alt(Option)で1/4(Shift は俯瞰に使うため変更)。
   - クリックとドラッグは、押している間の移動量 `CLICK_SLOP`(4px)で区別する(離したときに判定)。
@@ -122,3 +123,11 @@
 - 共通部分は `scripts/ui/modal_panel.gd`(開いている間は `get_tree().paused`、パネルだけ `PROCESS_MODE_ALWAYS`。CLOSE / Esc / 外側クリックで閉じる)。シーンは `scenes/ui/settings_panel.tscn` と `refrain_panel.tscn`。
 - 設定値は `scripts/settings/game_settings.gd`(static 変数、`user://settings.cfg` に保存)。表示・操作の好みだけを置き、物理・ルールの値は置かない。設定項目を増やすときはここと `settings_panel.gd/.tscn` に追加する。
 - ドット絵アイコン(歯車・矢印)は `scripts/ui/pixel_icons.gd`。
+
+## 手球を動かす(ボールインハンド)(ユーザー指示)
+- 動かせるとき: ラックを組んだとき(ブレイク。ヘッドストリング = ヘッドスポットの x より手前だけ)、ファウルの後(台のどこでも)、SETTINGS の MOVE CUE BALL(ブレイク前ならヘッドストリングより手前、それ以外はどこでも)。次のショットを打つまで続く。
+- 状態と置ける位置の判定・置く処理は GameManager(`ball_in_hand` / `ball_in_hand_behind_head_string` / `cue_ball_held`、`start_ball_in_hand` / `start_manual_ball_in_hand` / `move_cue_ball` / `clamp_cue_position` / `is_valid_cue_position`)。ファウルかどうかは Rule Manager の結果(`finish_shot` の fouls が空でない)を見るだけ。
+- 操作(UI): 手球をクリックで持ち上げ、カーソルに付いてくる(置ける範囲に収め、他の球と重なる位置では止まる)。もう一度クリック / Esc で置く。2D・3Dとも(3Dは高さ = 半径の水平面とカーソルの交点)。持っている間は打てない(`can_shoot` が false)。3Dでは持っている間カメラの中心を止める。
+- 表示: 手球の周りに黄緑のリング+外へ広がる波紋(持っている間は波紋なしで明るく)。ブレイクでは置ける範囲を薄く塗り、ヘッドストリングに線。2D = `cue_ball_in_hand_indicator.gd`(Table の Balls の下。マップ表示の中では範囲の塗りを出さない)、3D = `TableView3D._update_in_hand_marks`(UI が `set_ball_in_hand` で状態を渡す)。
+- SETTINGS の MOVE CUE BALL ボタン: 押すと画面を閉じて手球を動かせる状態にする(ボールが止まっているときだけ押せる)。
+

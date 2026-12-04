@@ -2,6 +2,10 @@ class_name GameManager
 extends Node
 ## Game Manager: ボールの初期配置、物理・描画・ルールへの橋渡し、ショット可否の管理を担当する。
 ## Phase C 時点: 配置・物理/ルール連携・スクラッチ時の手球自動復帰(練習モード用)を含む。
+## 手球を動かせる状態(ボールインハンド): ラックを組んだとき(ブレイク。ヘッドストリングより手前だけ)、
+##   ファウルの後(台のどこでも)、SETTINGS の MOVE CUE BALL(ブレイク前ならヘッドストリングより手前、それ以外はどこでも)。
+##   次のショットを打つまで続く。手球を持ち上げている間(UIが set_cue_ball_held)は打てない。
+##   どこに置けるかの判定と、置く処理はここで行う(UIは move_cue_ball を呼ぶだけ)。
 
 ## ボールを初期配置にし直したときに発行する。
 signal balls_reset
@@ -26,6 +30,12 @@ var ball_states: Array[BallState] = []
 var game_state: State = State.AIMING
 var _cue_animating: bool = false
 var _rules: NineBallRules = NineBallRules.new()
+## 手球を動かせる状態か、ヘッドストリングより手前に限るか、今持ち上げているか。
+var ball_in_hand: bool = false
+var ball_in_hand_behind_head_string: bool = false
+var cue_ball_held: bool = false
+## ラックを組んでから、まだブレイクを打っていないか。
+var _break_pending: bool = false
 
 @onready var _balls_layer: Node2D = $"../Table/Balls"
 @onready var _physics: BilliardPhysicsWorld = $"../PhysicsWorld"
@@ -46,6 +56,8 @@ func _process(_delta: float) -> void:
 		var fouls: Array[NineBallRules.FoulReason] = _rules.finish_shot()
 		if NineBallRules.FoulReason.SCRATCH in fouls:
 			_respawn_cue_ball()
+		if not fouls.is_empty():
+			start_ball_in_hand(false)
 		shot_evaluated.emit(fouls)
 
 
@@ -56,7 +68,7 @@ func set_cue_animating(active: bool) -> void:
 
 ## 今ショットを打てるか(ボール停止中・手球が盤上・キューアニメーション完了済み)。
 func can_shoot() -> bool:
-	if game_state != State.AIMING or _cue_animating:
+	if game_state != State.AIMING or _cue_animating or cue_ball_held:
 		return false
 	var cue: BallState = _physics.get_ball(0)
 	return cue != null and not cue.is_pocketed
@@ -71,6 +83,8 @@ func setup_balls() -> void:
 	_physics.setup(ball_states)
 	_rules.reset()
 	game_state = State.AIMING
+	_break_pending = true
+	start_ball_in_hand(true)
 	for state in ball_states:
 		var ball: BallRenderer = BALL_SCENE.instantiate() as BallRenderer
 		ball.bind_state(state)
@@ -95,7 +109,69 @@ func _create_initial_layout() -> Array[BallState]:
 	return states
 
 
+## 手球を動かせる状態にする。behind_head_string: ヘッドストリングより手前に限る(ブレイク)。
+func start_ball_in_hand(behind_head_string: bool) -> void:
+	ball_in_hand = true
+	ball_in_hand_behind_head_string = behind_head_string
+	cue_ball_held = false
+	# ブレイクの範囲に限るのに手球が範囲外にあるときは、ヘッドスポット付近へ戻す
+	var cue: BallState = _physics.get_ball(0)
+	if cue != null and not cue.is_pocketed and not is_valid_cue_position(cue.position):
+		cue.position = _find_free_respawn_position(TableGeometry.get_head_spot(), cue.radius)
+
+
+## SETTINGS の MOVE CUE BALL。ボールが止まっているときだけ。ブレイク前ならヘッドストリングより手前に限る。
+func start_manual_ball_in_hand() -> bool:
+	if game_state != State.AIMING or _cue_animating:
+		return false
+	start_ball_in_hand(_break_pending)
+	return true
+
+
+## 手球を持ち上げている(true)/置いた(false)。持ち上げている間は打てない。
+func set_cue_ball_held(held: bool) -> void:
+	cue_ball_held = held and ball_in_hand
+
+
+## 手球を pos へ動かす(置ける位置のときだけ)。動かしたら true。
+func move_cue_ball(pos: Vector2) -> bool:
+	if not ball_in_hand or game_state != State.AIMING:
+		return false
+	var cue: BallState = _physics.get_ball(0)
+	if cue == null or cue.is_pocketed or not is_valid_cue_position(pos):
+		return false
+	cue.position = pos
+	cue.velocity = Vector2.ZERO
+	cue.spin = Vector2.ZERO
+	return true
+
+
+## pos を手球を置ける範囲(台の内側・ブレイクならヘッドストリングより手前)に収めた位置。他の球との重なりは見ない。
+func clamp_cue_position(pos: Vector2) -> Vector2:
+	var margin: float = TableGeometry.BALL_RADIUS + RESPAWN_CLEARANCE
+	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
+	var max_x: float = size.x - margin
+	if ball_in_hand_behind_head_string:
+		max_x = minf(max_x, head_string_x())
+	return Vector2(clampf(pos.x, margin, max_x), clampf(pos.y, margin, size.y - margin))
+
+
+## 手球を置ける位置か(台の内側・他の球と重ならない・ブレイクならヘッドストリングより手前)。
+func is_valid_cue_position(pos: Vector2) -> bool:
+	if ball_in_hand_behind_head_string and pos.x > head_string_x():
+		return false
+	return _is_position_free_for_cue(pos, TableGeometry.BALL_RADIUS)
+
+
+## ヘッドストリングの位置(プレイフィールド座標の x)。ブレイクではこれより手前(左)に手球を置く。
+static func head_string_x() -> float:
+	return TableGeometry.get_head_spot().x
+
+
 func _on_shot_fired(_data: ShotData) -> void:
+	ball_in_hand = false
+	cue_ball_held = false
+	_break_pending = false
 	game_state = State.BALLS_MOVING
 	_rules.begin_shot(ball_states)
 	shot_started.emit()

@@ -1,13 +1,17 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/rendering/table_renderer.gd" id="1_table"]
 [ext_resource type="Script" path="res://scripts/ui/aiming_guide.gd" id="2_guide"]
 [ext_resource type="Script" path="res://scripts/rendering/ball_selection_tag.gd" id="3_tag"]
 [ext_resource type="Script" path="res://scripts/rendering/cue_renderer.gd" id="4_cue"]
 [ext_resource type="Script" path="res://scripts/rendering/target_indicator.gd" id="5_target"]
+[ext_resource type="Script" path="res://scripts/rendering/cue_ball_in_hand_indicator.gd" id="6_inhand"]
 
 [node name="Table" type="Node2D"]
 script = ExtResource("1_table")
+
+[node name="CueBallInHand" type="Node2D" parent="."]
+script = ExtResource("6_inhand")
 
 [node name="Balls" type="Node2D" parent="."]
 

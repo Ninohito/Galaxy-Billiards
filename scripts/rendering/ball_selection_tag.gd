@@ -82,14 +82,39 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if next_target != null and not next_target.is_pocketed and BallRenderer.DIGITS.has(next_target.ball_id):
-		_draw_next_indicator(next_target)
+		var next_at: Variant = _ball_on_canvas(next_target)
+		if next_at != null:
+			_draw_next_indicator(next_target, next_at)
 	if target != null and BallRenderer.DIGITS.has(target.ball_id):
-		_draw_hover_indicator(target)
+		var at: Variant = _ball_on_canvas(target)
+		if at != null:
+			_draw_hover_indicator(target, at)
 
 
-func _draw_hover_indicator(state: BallState) -> void:
-	var center: Vector2i = Vector2i(state.position.round())
-	var r: int = int(state.radius)
+## 球を描く位置と半径(このノードの座標)。Vector3(x, y, 半径)。描かないときは null。
+## 2Dの台ではプレイフィールド座標そのまま。3D画面用(BallTagOverlay3D)は画面へ投影した値にする。
+func _ball_on_canvas(state: BallState) -> Variant:
+	return Vector3(state.position.x, state.position.y, state.radius)
+
+
+## タグを収める範囲(このノードの座標)。上端より上にはみ出すときは球の下に出す。
+func _tag_bounds() -> Rect2:
+	var rail: float = TableGeometry.RAIL_WIDTH
+	return Rect2(Vector2(-rail, -rail), TableGeometry.get_outer_size())
+
+
+## 枠つきの四角(枠と中を重ねずに描くので、半透明で描いても枠の色が透けない)。
+func _framed_rect(rect: Rect2, border: Color, bg: Color) -> void:
+	draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, 1), border)
+	draw_rect(Rect2(rect.position.x, rect.end.y - 1, rect.size.x, 1), border)
+	draw_rect(Rect2(rect.position.x, rect.position.y + 1, 1, rect.size.y - 2), border)
+	draw_rect(Rect2(rect.end.x - 1, rect.position.y + 1, 1, rect.size.y - 2), border)
+	draw_rect(rect.grow(-1), bg)
+
+
+func _draw_hover_indicator(state: BallState, at: Vector3) -> void:
+	var center: Vector2i = Vector2i(Vector2(at.x, at.y).round())
+	var r: int = int(at.z)
 	# 正式ターゲット(白い円)と重なる場合はホバー用リングを出さず、優先順位1の白円を保つ
 	if show_hover_ring:
 		PixelDraw.dotted_ring(self, center, float(r) + 3.0, TAG_TEXT)
@@ -98,26 +123,25 @@ func _draw_hover_indicator(state: BallState) -> void:
 	var h: int = 5 * GLYPH_SCALE + PADDING * 2 + 2
 	var left: int = _clamp_tag_left(center.x - int(float(w) * 0.5), w)
 	var top: int = center.y - r - GAP - h
-	var above: bool = top >= -int(TableGeometry.RAIL_WIDTH)
+	var above: bool = top >= int(_tag_bounds().position.y)
 	if not above:
 		top = center.y + r + GAP
 
-	draw_rect(Rect2(left, top, w, h), TAG_BORDER)
-	draw_rect(Rect2(left + 1, top + 1, w - 2, h - 2), TAG_BG)
+	_framed_rect(Rect2(left, top, w, h), TAG_BORDER, TAG_BG)
 	_draw_glyph(left + 1 + PADDING, top + 1 + PADDING, BallRenderer.DIGITS[state.ball_id], GLYPH_SCALE, TAG_TEXT)
 	_draw_pointer(clampi(center.x, left + 2, left + w - 3), top, h, above, TAG_BORDER)
 
 
-func _draw_next_indicator(state: BallState) -> void:
-	var center_f: Vector2 = state.position.round()
+func _draw_next_indicator(state: BallState, at: Vector3) -> void:
+	var center_f: Vector2 = Vector2(at.x, at.y).round()
 	var center: Vector2i = Vector2i(center_f)
-	var r: int = int(state.radius)
+	var r: int = int(at.z)
 
 	PixelDraw.draw_pulse_ring(
 		self,
 		center_f,
-		state.radius * NEXT_MIN_RADIUS_SCALE,
-		state.radius * NEXT_MAX_RADIUS_SCALE,
+		at.z * NEXT_MIN_RADIUS_SCALE,
+		at.z * NEXT_MAX_RADIUS_SCALE,
 		_next_pulse_time,
 		NEXT_PULSE_DURATION,
 		NEXT_PAUSE_DURATION,
@@ -131,12 +155,11 @@ func _draw_next_indicator(state: BallState) -> void:
 	var h: int = 5 + PADDING * 2 + 2
 	var left: int = _clamp_tag_left(center.x - int(float(w) * 0.5), w)
 	var top: int = center.y - r - GAP - h
-	var above: bool = top >= -int(TableGeometry.RAIL_WIDTH)
+	var above: bool = top >= int(_tag_bounds().position.y)
 	if not above:
 		top = center.y + r + GAP
 
-	draw_rect(Rect2(left, top, w, h), NEXT_BORDER)
-	draw_rect(Rect2(left + 1, top + 1, w - 2, h - 2), NEXT_BG)
+	_framed_rect(Rect2(left, top, w, h), NEXT_BORDER, NEXT_BG)
 
 	var gx: int = left + 1 + PADDING
 	var gy: int = top + 1 + PADDING
@@ -169,6 +192,5 @@ func _draw_pointer(center_x: int, top: int, h: int, above: bool, color: Color) -
 
 
 func _clamp_tag_left(left: int, w: int) -> int:
-	var min_x: int = -int(TableGeometry.RAIL_WIDTH)
-	var max_x: int = int(TableGeometry.PLAYFIELD_SIZE.x + TableGeometry.RAIL_WIDTH) - w
-	return clampi(left, min_x, max_x)
+	var bounds: Rect2 = _tag_bounds()
+	return clampi(left, int(bounds.position.x), int(bounds.end.x) - w)

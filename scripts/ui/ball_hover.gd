@@ -3,6 +3,8 @@ extends Node
 ## カーソルが的球(1〜9番)に重なっている間だけ、その球の強調・番号タグと、
 ## 次に狙う番号球の NEXT 表示を行う。全ボールが停止している間のみ表示し、
 ## 移動中は表示を停止する。物理状態・ルール判定には影響を与えない。
+## 3D表示では、まず3D画面の球(TableView3D.pick_ball)を調べ、無ければマップ表示(表示中のときだけ)の球を調べる。
+## 3D画面のタグは BallTagOverlay3D が、ここで設定した SelectionTag を読んで描く。
 
 ## 球の半径に加えて、カーソルを球と見なす余白(px)。
 const PICK_MARGIN: float = 4.0
@@ -10,6 +12,8 @@ const PICK_MARGIN: float = 4.0
 @onready var _physics: BilliardPhysicsWorld = $"../PhysicsWorld"
 @onready var _balls_layer: Node2D = $"../Table/Balls"
 @onready var _tag: BallSelectionTag = $"../Table/SelectionTag"
+@onready var _view_mode: ViewModeController = $"../ViewModeController"
+@onready var _view3d: TableView3D = $"../View3D/SubViewport/TableView3D"
 
 
 func _process(_delta: float) -> void:
@@ -21,7 +25,11 @@ func _process(_delta: float) -> void:
 	# 3Dのマップ表示中は台が MapViewport の中にあるが、画面上の位置・大きさは2Dと同じなので、
 	# 主画面のカーソル位置を台の座標へ直して使う(2Dでも同じ結果になる)。
 	var mouse: Vector2 = get_viewport().get_mouse_position()
-	var hovered: BallState = pick_ball_at(_balls_layer.get_global_transform().affine_inverse() * mouse)
+	var hovered: BallState = null
+	if _view_mode.is_3d:
+		hovered = _view3d.pick_ball(mouse)
+	if hovered == null and (not _view_mode.is_3d or _view_mode.map_visible):
+		hovered = pick_ball_at(_balls_layer.get_global_transform().affine_inverse() * mouse)
 	if hovered == null:
 		_tag.clear()
 		return

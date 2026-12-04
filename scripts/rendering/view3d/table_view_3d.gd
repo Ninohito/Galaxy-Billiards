@@ -5,6 +5,8 @@ extends Node3D
 ## 台の形は RailGeometry / TableGeometry を2Dと共有する(ツノの当たり判定と見た目が一致)。
 ## 照準・キューの状態は UIController から受け取る(set_aim / set_cue_state)。
 ## 配色は2D(table_renderer.gd / cue_renderer.gd)に合わせている。
+## 画面の位置から球・台の上の点を求める問い合わせ(pick_ball / table_point / is_on_table / project_ball)も持つ(読み取りのみ)。
+## 手球を動かせる状態(set_ball_in_hand)では、手球の周りに黄緑のリング、ブレイクなら置ける範囲を薄く表示する。
 
 const CLOTH_COLOR: Color = Color("1f6b5a")
 const CUSHION_COLOR: Color = Color("2b8f78")
@@ -43,6 +45,9 @@ const DASH: float = 2.0
 const GAP: float = 3.0
 ## 的球の進路・手球のそれ方の表示の長さ(px)。2Dの AimingGuide と同じ。
 const PATH_LENGTH: float = 26.0
+## 手球を動かせる状態の表示(2Dの CueBallInHandIndicator と同じ色・動き)。
+const IN_HAND_COLOR: Color = CueBallInHandIndicator.RING_COLOR
+const IN_HAND_AREA_COLOR: Color = CueBallInHandIndicator.AREA_COLOR_3D
 
 const BALL_SHADER: Shader = preload("res://shaders/ball_3d.gdshader")
 const SHADOW_SHADER: Shader = preload("res://shaders/blob_shadow.gdshader")
@@ -77,6 +82,16 @@ var _tip_distance: float = CueRenderer.REST_TIP_DISTANCE
 var _dissolve: float = 0.0
 var _spin: Vector2 = Vector2.ZERO
 var _cue_is_solid: bool = true
+# 手球を動かせる状態(UI から受け取る)
+var _in_hand: bool = false
+var _in_hand_behind_string: bool = false
+var _in_hand_held: bool = false
+var _in_hand_time: float = 0.0
+var _in_hand_ring: MeshInstance3D = null
+var _in_hand_ring_material: StandardMaterial3D = null
+var _in_hand_ripple: MeshInstance3D = null
+var _in_hand_ripple_material: StandardMaterial3D = null
+var _in_hand_area: Node3D = null
 
 @onready var _physics: BilliardPhysicsWorld = $"../../../PhysicsWorld"
 
@@ -86,6 +101,7 @@ func _ready() -> void:
 	_build_table()
 	_build_cue()
 	_build_guides()
+	_build_in_hand_marks()
 	_camera = CameraRig3D.new()
 	add_child(_camera)
 	_camera.current = true
@@ -171,7 +187,103 @@ func reset_camera_orbit() -> void:
 	_camera.reset_orbit()
 
 
-func _process(_delta: float) -> void:
+## 手球を動かせる状態の表示。held: 持ち上げている間(カメラの中心を止める。リングは明るく固定)。
+func set_ball_in_hand(active: bool, behind_head_string: bool, held: bool) -> void:
+	_in_hand = active
+	_in_hand_behind_string = behind_head_string
+	_in_hand_held = held and active
+
+
+# --- 画面位置の問い合わせ(読み取りのみ) ------------------------------------
+
+## 主画面の位置 screen_pos を、3D画面(SubViewport)内の位置にする。3D画面の外なら null。
+func _to_viewport(screen_pos: Vector2) -> Variant:
+	var container: SubViewportContainer = get_viewport().get_parent() as SubViewportContainer
+	if container == null:
+		return screen_pos
+	var local: Vector2 = container.get_global_transform().affine_inverse() * screen_pos
+	if not Rect2(Vector2.ZERO, container.size).has_point(local):
+		return null
+	return local * (Vector2(get_viewport().size) / container.size)
+
+
+## 3D画面の位置 → 主画面の位置。
+func _from_viewport(p: Vector2) -> Vector2:
+	var container: SubViewportContainer = get_viewport().get_parent() as SubViewportContainer
+	if container == null:
+		return p
+	return container.get_global_transform() * (p * (container.size / Vector2(get_viewport().size)))
+
+
+## 画面の位置にある球(手前のもの)。include_cue: 手球も対象にする。無ければ null。
+func pick_ball(screen_pos: Vector2, include_cue: bool = false) -> BallState:
+	if not _active or _physics == null:
+		return null
+	var vp: Variant = _to_viewport(screen_pos)
+	if vp == null:
+		return null
+	var origin: Vector3 = _camera.project_ray_origin(vp)
+	var dir: Vector3 = _camera.project_ray_normal(vp)
+	var r: float = TableGeometry.BALL_RADIUS
+	var best: BallState = null
+	var best_t: float = INF
+	for state in _physics.balls:
+		if state.is_pocketed or (state.ball_id == 0 and not include_cue):
+			continue
+		var oc: Vector3 = origin - View3DMapping.to_3d(state.position, r)
+		var b: float = oc.dot(dir)
+		var c: float = oc.length_squared() - r * r
+		var disc: float = b * b - c
+		if disc < 0.0:
+			continue
+		var t: float = -b - sqrt(disc)
+		if t > 0.0 and t < best_t:
+			best_t = t
+			best = state
+	return best
+
+
+## 画面の位置から、高さ height の水平面上の点(プレイフィールド座標)。当たらなければ null。
+func table_point(screen_pos: Vector2, height: float = 0.0) -> Variant:
+	if not _active:
+		return null
+	var vp: Variant = _to_viewport(screen_pos)
+	if vp == null:
+		return null
+	var origin: Vector3 = _camera.project_ray_origin(vp)
+	var dir: Vector3 = _camera.project_ray_normal(vp)
+	if dir.y > -0.0001:
+		return null
+	var t: float = (height - origin.y) / dir.y
+	var hit: Vector3 = origin + dir * t
+	return Vector2(hit.x, hit.z)
+
+
+## 画面の位置が台の上(レールを含む。球の上も含む)か。
+func is_on_table(screen_pos: Vector2) -> bool:
+	if pick_ball(screen_pos, true) != null:
+		return true
+	var p: Variant = table_point(screen_pos, 0.0)
+	if p == null:
+		return false
+	var rail: float = TableGeometry.RAIL_WIDTH
+	return Rect2(Vector2(-rail, -rail), TableGeometry.get_outer_size()).has_point(p)
+
+
+## 球の画面上の位置と見かけの半径(主画面のpx)。Vector3(x, y, 半径)。カメラの後ろなら null。
+func project_ball(state: BallState) -> Variant:
+	if not _active:
+		return null
+	var center: Vector3 = View3DMapping.to_3d(state.position, TableGeometry.BALL_RADIUS)
+	if _camera.is_position_behind(center):
+		return null
+	var p: Vector2 = _from_viewport(_camera.unproject_position(center))
+	var edge: Vector2 = _from_viewport(_camera.unproject_position(
+			center + _camera.global_basis.x * TableGeometry.BALL_RADIUS))
+	return Vector3(p.x, p.y, p.distance_to(edge))
+
+
+func _process(delta: float) -> void:
 	if not _active or _physics == null:
 		return
 	_sync_balls()
@@ -181,10 +293,72 @@ func _process(_delta: float) -> void:
 	if _was_moving and not moving:
 		_camera.reset_orbit()
 	_was_moving = moving
-	if cue != null and not cue.is_pocketed and not moving:
+	# 手球を持ち上げている間はカメラの中心を止める(カーソルの下の点が動き続けないように)
+	if cue != null and not cue.is_pocketed and not moving and not _in_hand_held:
 		_camera.set_focus(cue.position, _aim_direction)
 	_update_cue()
 	_update_guides(cue)
+	_update_in_hand_marks(cue, moving, delta)
+
+
+# --- 手球を動かせる状態の表示 -------------------------------------------------
+
+func _build_in_hand_marks() -> void:
+	var r: float = TableGeometry.BALL_RADIUS
+	var torus: TorusMesh = TorusMesh.new()
+	torus.inner_radius = r - 0.5
+	torus.outer_radius = r + 0.5
+	torus.rings = 32
+	torus.ring_segments = 6
+	_in_hand_ring_material = _material(IN_HAND_COLOR, true)
+	_in_hand_ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_in_hand_ring = _add_mesh(torus, _in_hand_ring_material, Transform3D.IDENTITY)
+	_in_hand_ring.visible = false
+	_in_hand_ripple_material = _material(IN_HAND_COLOR, true)
+	_in_hand_ripple_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_in_hand_ripple = _add_mesh(torus, _in_hand_ripple_material, Transform3D.IDENTITY)
+	_in_hand_ripple.visible = false
+	# ブレイクで置ける範囲(ヘッドストリングより手前): 薄い面と、ヘッドストリングの線
+	_in_hand_area = Node3D.new()
+	add_child(_in_hand_area)
+	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
+	var head_x: float = GameManager.head_string_x()
+	var area_material: StandardMaterial3D = _material(IN_HAND_AREA_COLOR, true)
+	area_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var plane: PlaneMesh = PlaneMesh.new()
+	plane.size = Vector2(head_x, size.y)
+	_add_mesh(plane, area_material,
+			Transform3D(Basis.IDENTITY, Vector3(head_x * 0.5, 0.12, size.y * 0.5)), _in_hand_area)
+	var line_material: StandardMaterial3D = _material(IN_HAND_COLOR, true)
+	line_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	line_material.albedo_color.a = 0.7
+	var line_mesh: BoxMesh = BoxMesh.new()
+	line_mesh.size = Vector3(0.8, 0.1, size.y)
+	_add_mesh(line_mesh, line_material,
+			Transform3D(Basis.IDENTITY, Vector3(head_x, 0.15, size.y * 0.5)), _in_hand_area)
+	_in_hand_area.visible = false
+
+
+func _update_in_hand_marks(cue: BallState, moving: bool, delta: float) -> void:
+	var show: bool = _in_hand and not moving and cue != null and not cue.is_pocketed
+	_in_hand_ring.visible = show
+	_in_hand_ripple.visible = show and not _in_hand_held
+	_in_hand_area.visible = show and _in_hand_behind_string
+	if not show:
+		_in_hand_time = 0.0
+		return
+	var at: Vector3 = View3DMapping.to_3d(cue.position, 0.35)
+	var ring_scale: float = CueBallInHandIndicator.RING_RADIUS_SCALE
+	_in_hand_ring.transform = Transform3D(Basis.from_scale(Vector3(ring_scale, 1.0, ring_scale)), at)
+	_in_hand_ring_material.albedo_color.a = IN_HAND_COLOR.a * (
+			1.0 if _in_hand_held else CueBallInHandIndicator.IDLE_RING_ALPHA)
+	if _in_hand_held:
+		_in_hand_time = 0.0
+		return
+	_in_hand_time += delta
+	var pulse: Vector2 = CueBallInHandIndicator.pulse(_in_hand_time)
+	_in_hand_ripple.transform = Transform3D(Basis.from_scale(Vector3(pulse.x, 1.0, pulse.x)), at)
+	_in_hand_ripple_material.albedo_color.a = IN_HAND_COLOR.a * pulse.y
 
 
 # --- ボール ---------------------------------------------------------------
@@ -603,13 +777,13 @@ func _rect(x0: float, y0: float, x1: float, y1: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)])
 
 
-func _add_mesh(mesh: Mesh, material: Material, xform: Transform3D) -> MeshInstance3D:
+func _add_mesh(mesh: Mesh, material: Material, xform: Transform3D, parent: Node3D = null) -> MeshInstance3D:
 	var node: MeshInstance3D = MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = material
 	node.transform = xform
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	(parent if parent != null else self).add_child(node)
 	return node
 
 

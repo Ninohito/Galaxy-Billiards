@@ -16,6 +16,9 @@ extends CanvasLayer
 ##            強さの上限: PLAY 100%(POWERバーをドラッグして10%刻みで変えられる)、JUMP 150%、BREAK 200%。
 ##            ゲージは常に 0〜200% を動き、上限を超えた分は暗く表示され、撃つ強さは上限で頭打ちになる。
 ##            ラックを組んだとき(ブレイク)は BREAK キューを選んだ状態にし、ブレイクの球が止まったら自動で PLAY に戻す。
+##   手球を動かす: 手球の周りに黄緑のリングが出ている間(ブレイク・ファウルの後・SETTINGS の MOVE CUE BALL)、
+##            手球をクリックすると持ち上がってカーソルに付いてくる。もう一度クリック(または Esc)で置く(2D・3Dとも)。
+##            置ける位置かどうかは GameManager が判定する(ブレイクはヘッドストリングより手前だけ)。持っている間は打てない。
 ##   R キー : ボールを初期配置に戻す(簡易リセット。正式なリセットは Milestone 5)。
 ##   TAB / VIEWボタン : 主画面を 2D(俯瞰)と 3D(プレイヤー目線)で入れ替える(ViewModeController)。
 ##
@@ -23,7 +26,8 @@ extends CanvasLayer
 ##   視点モード(既定):
 ##     中ボタンドラッグ / トラックパッド2本指 : 手球を中心に視点を回す(左右=回り込み、上下=視点の高さ)。
 ##     ホイール : 視点の高さ(左右スクロールは回り込み)。↑↓ : 視点の高さ。C : キューの真後ろに戻す。
-##     クリック : キュー操作モードへ(AIMモジュールがオレンジ色になり、CUE と表示)。
+##     台の上をクリック : キュー操作モードへ(AIMモジュールがオレンジ色になり、CUE と表示)。台の外のクリックでは入らない。
+##     カーソルを合わせた的球には番号タグと NEXT を表示する(BallHover / BallTagOverlay3D、不透明度80%)。
 ##   キュー操作モード(マウスは画面に固定、カーソルは消える。感度は以前の半分):
 ##     マウス移動              : 左右 = 手球を中心にキューを回す(照準)、上下 = キュー先端を上下(撞点のY)。
 ##     ドラッグ(左ボタン)      : キューを平行移動 = 撞点(SPIN)を上下左右にずらす。SPINの円と連動。
@@ -107,6 +111,8 @@ var _locked_before_charge: bool = false
 ## 3Dで左ボタンを押している最中か(押したのが盤面上=どのUIにも取られていないときだけ true)と、その間の移動量。
 var _left_pressed: bool = false
 var _left_drag: float = 0.0
+## 手球を持ち上げている最中か(手球を動かせる状態で手球をクリックすると true、もう一度クリックで置く)。
+var _holding_cue: bool = false
 ## 3D視点モードで中ボタンドラッグにより視点を回している最中か。
 var _orbiting: bool = false
 ## 3Dキュー操作モードで右ドラッグにより視点を動かしている最中か。
@@ -183,6 +189,7 @@ func _ready() -> void:
 	_refrain_button.pressed.connect(_open_panel.bind(_refrain_panel))
 	_cue_button.pressed.connect(func() -> void: set_cue_kind(CueType.next(cue_kind)))
 	_power_control.limit_dragged.connect(_on_power_limit_dragged)
+	_settings_panel.move_cue_ball_requested.connect(_on_move_cue_ball_requested)
 
 
 func _process(delta: float) -> void:
@@ -195,6 +202,7 @@ func _process(delta: float) -> void:
 			# 3Dでは照準は常に固定扱い(マウスに追従させない)
 			aim_locked = _view_mode.is_3d
 	_game.set_cue_animating(_stroke.is_active())
+	_update_cue_ball_hold()
 	_advance_cue_swap(delta)
 	if _return_to_play_cue and _can_change_cue():
 		_return_to_play_cue = false
@@ -340,7 +348,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match mouse.button_index:
 			MOUSE_BUTTON_LEFT:
-				_toggle_aim_lock()
+				if not _handle_cue_ball_click(mouse.position):
+					_toggle_aim_lock()
 			MOUSE_BUTTON_WHEEL_UP:
 				_fine_adjust_aim(-1.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
@@ -356,9 +365,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key.echo:
 			return
-		if _view_mode.is_3d and key.keycode == KEY_C:
+		if _holding_cue and key.keycode == KEY_ESCAPE:
+			_set_holding_cue(false)
+		elif _view_mode.is_3d and key.keycode == KEY_C:
 			_view3d.reset_camera_orbit()
 		elif key.keycode == KEY_R:
+			_set_holding_cue(false)
 			_end_mouse_aim()
 			_cancel_charge()
 			_stroke.cancel()
@@ -376,6 +388,12 @@ func _unhandled_press_3d(mouse: InputEventMouseButton) -> void:
 	var factor: float = mouse.factor if mouse.factor > 0.0 else 1.0
 	match mouse.button_index:
 		MOUSE_BUTTON_LEFT:
+			if not mouse_aiming:
+				if _handle_cue_ball_click(mouse.position):
+					return
+				# キュー操作モードに入るのは、台の上をクリックしたときだけ
+				if not _view3d.is_on_table(mouse.position):
+					return
 			# クリック(ほぼ動かさずに離す)かどうかは、離したときに判定する
 			_left_pressed = true
 			_left_drag = 0.0
@@ -580,12 +598,66 @@ func _on_shot_started() -> void:
 	_auto_overview = _view_mode.is_3d and GameSettings.auto_overview_after_shot
 
 
+# --- 手球を動かす(ボールインハンド) -------------------------------------------
+
+## 手球を持ち上げる/置くクリック。処理したら true。screen_pos: 主画面のカーソル位置。
+func _handle_cue_ball_click(screen_pos: Vector2) -> bool:
+	if _holding_cue:
+		_set_holding_cue(false)
+		return true
+	if not _game.ball_in_hand or not _game.can_shoot() or _stroke.is_active() or _gauge.running:
+		return false
+	if not _is_cursor_on_cue_ball(screen_pos):
+		return false
+	_set_holding_cue(true)
+	return true
+
+
+func _is_cursor_on_cue_ball(screen_pos: Vector2) -> bool:
+	var cue: BallState = _physics.get_ball(0)
+	if cue == null or cue.is_pocketed:
+		return false
+	if _view_mode.is_3d:
+		return _view3d.pick_ball(screen_pos, true) == cue
+	var local: Vector2 = _balls_layer.get_global_transform().affine_inverse() * screen_pos
+	return local.distance_to(cue.position) <= cue.radius + BallHover.PICK_MARGIN
+
+
+func _set_holding_cue(value: bool) -> void:
+	_holding_cue = value and _game.ball_in_hand
+	_game.set_cue_ball_held(_holding_cue)
+
+
+## 持ち上げている間、手球をカーソルの下(置ける範囲に収めた位置)へ動かす。置けない位置では動かさない。
+func _update_cue_ball_hold() -> void:
+	if _holding_cue and not _game.ball_in_hand:
+		_set_holding_cue(false)
+	if _holding_cue:
+		var mouse: Vector2 = get_viewport().get_mouse_position()
+		var point: Variant = null
+		if _view_mode.is_3d:
+			point = _view3d.table_point(mouse, TableGeometry.BALL_RADIUS)
+		else:
+			point = _balls_layer.get_global_transform().affine_inverse() * mouse
+		if point != null:
+			_game.move_cue_ball(_game.clamp_cue_position(point))
+	_view3d.set_ball_in_hand(_game.ball_in_hand, _game.ball_in_hand_behind_head_string, _holding_cue)
+
+
+## SETTINGS の MOVE CUE BALL: 画面を閉じて、手球を動かせる状態にする。
+func _on_move_cue_ball_requested() -> void:
+	_settings_panel.close()
+	_game.start_manual_ball_in_hand()
+
+
 ## SETTINGS / REFRAIN 画面を開く。操作中のキュー・ゲージは解除する(開いている間はゲームが止まる)。
 func _open_panel(panel: ModalPanel) -> void:
 	if _settings_panel.is_open() or _refrain_panel.is_open():
 		return
+	_set_holding_cue(false)
 	_end_mouse_aim()
 	_cancel_charge()
+	_settings_panel.set_move_cue_ball_enabled(_game.can_shoot() and not _stroke.is_active())
 	_left_pressed = false
 	_orbiting = false
 	_looking = false
@@ -599,6 +671,7 @@ func _clear_foul_banner() -> void:
 
 ## 主画面が切り替わったとき。3Dでは照準を固定扱いにし、2Dに戻っても照準が飛ばないよう固定のまま渡す。
 func _on_view_mode_changed(is_3d: bool) -> void:
+	_set_holding_cue(false)
 	_end_mouse_aim()
 	_left_pressed = false
 	_orbiting = false
@@ -744,6 +817,10 @@ func _refresh_labels() -> void:
 	_update_aim_style()
 	if _stroke.is_active():
 		_aim_state_label.text = "STROKING"
+	elif _holding_cue:
+		_aim_state_label.text = "PLACING  CLICK: PLACE"
+	elif _game.ball_in_hand and _game.can_shoot() and not mouse_aiming:
+		_aim_state_label.text = "IN HAND  CLICK CUE BALL"
 	elif _view_mode.is_3d:
 		_aim_state_label.text = (
 				"CUE  DRAG:SPIN  MID:PIVOT" if mouse_aiming else "VIEW  MID-DRAG  CLICK:CUE")

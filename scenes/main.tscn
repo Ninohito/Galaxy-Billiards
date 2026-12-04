@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/rendering/background_renderer.gd" id="1_bg"]
 [ext_resource type="PackedScene" path="res://scenes/table.tscn" id="2_table"]
@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/rendering/view3d/table_view_3d.gd" id="8_view3d"]
 [ext_resource type="Script" path="res://scripts/ui/view_mode_controller.gd" id="9_viewmode"]
 [ext_resource type="Shader" path="res://shaders/map_overlay.gdshader" id="10_overlay"]
+[ext_resource type="Script" path="res://scripts/rendering/view3d/ball_tag_overlay_3d.gd" id="12_tag3d"]
 [ext_resource type="Script" path="res://scripts/rendering/map_ball_highlight.gd" id="11_highlight"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_overlay"]
@@ -60,6 +61,9 @@ render_target_update_mode = 0
 [node name="MapBallHighlight" type="Node2D" parent="."]
 visible = false
 script = ExtResource("11_highlight")
+
+[node name="BallTagOverlay3D" type="Node2D" parent="."]
+script = ExtResource("12_tag3d")
 
 [node name="PhysicsWorld" type="Node" parent="."]
 script = ExtResource("3_phys")
