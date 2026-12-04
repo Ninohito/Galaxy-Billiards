@@ -19,6 +19,10 @@ extends CanvasLayer
 ##   手球を動かす: 手球の周りに黄緑のリングが出ている間(ブレイク・ファウルの後・SETTINGS の MOVE CUE BALL)、
 ##            手球をクリックすると持ち上がってカーソルに付いてくる。もう一度クリック(または Esc)で置く(2D・3Dとも)。
 ##            置ける位置かどうかは GameManager が判定する(ブレイクはヘッドストリングより手前だけ)。持っている間は打てない。
+##   REFRAIN : REFRAIN ボタン(本番では Backspace でも)でメニュー。1〜3つ前のショットを選ぶと REFRAIN モード(練習場)。
+##            モード中は REFRAIN の UI が青くなり、ボタンの下に RETRY(Backspace)・REPLAY・TRAIL などが出る。
+##            EXIT REFRAIN で本番の盤面と UI の状態に戻る。モード中は R(ラックの組み直し)は効かない。
+##            本番の2回目のショットの後、REFRAIN をまだ開いていなければ REFRAIN ボタンが弱く明滅する。
 ##   R キー : ボールを初期配置に戻す(簡易リセット。正式なリセットは Milestone 5)。
 ##   TAB / VIEWボタン : 主画面を 2D(俯瞰)と 3D(プレイヤー目線)で入れ替える(ViewModeController)。
 ##
@@ -115,6 +119,13 @@ var _locked_before_charge: bool = false
 ## 3Dで左ボタンを押している最中か(押したのが盤面上=どのUIにも取られていないときだけ true)と、その間の移動量。
 var _left_pressed: bool = false
 var _left_drag: float = 0.0
+## REFRAIN ボタンの明滅: 本番のショットがこの本数終わってから、REFRAIN を開くまで。周期(秒)と、いちばん明るいときの色。
+const REFRAIN_ATTENTION_SHOTS: int = 2
+const REFRAIN_BLINK_PERIOD: float = 1.8
+const REFRAIN_BLINK_COLOR: Color = Color(1.35, 1.35, 1.2, 1.0)
+## このラックで REFRAIN を開いたか(開いたら明滅を止める。R で戻る)。
+var _refrain_seen: bool = false
+var _refrain_blink_time: float = 0.0
 ## 手球を持ち上げている最中か(手球を動かせる状態で手球をクリックすると true、もう一度クリックで置く)。
 var _holding_cue: bool = false
 ## 持ち上げたときのカーソル位置と、カーソルの下の点から手球までのずれ(マウスを動かし始めたときに決める)。
@@ -167,7 +178,9 @@ var _stroke: CueStrokeAnimator = CueStrokeAnimator.new()
 @onready var _settings_button: Button = $Layout/SettingsButton
 @onready var _refrain_button: Button = $Layout/RefrainButton
 @onready var _settings_panel: SettingsPanel = $SettingsPanel
-@onready var _refrain_panel: ModalPanel = $RefrainPanel
+@onready var _refrain_panel: RefrainPanel = $RefrainPanel
+@onready var _refrain: RefrainManager = $"../RefrainManager"
+@onready var _refrain_toolbar: RefrainToolbar = $RefrainToolbar
 
 
 func _ready() -> void:
@@ -198,6 +211,12 @@ func _ready() -> void:
 	_cue_button.pressed.connect(func() -> void: set_cue_kind(CueType.next(cue_kind)))
 	_power_control.limit_dragged.connect(_on_power_limit_dragged)
 	_settings_panel.move_cue_ball_requested.connect(_on_move_cue_ball_requested)
+	_refrain_panel.shot_selected.connect(_on_refrain_shot_selected)
+	_refrain_panel.exit_requested.connect(_on_refrain_exit_requested)
+	_refrain.mode_changed.connect(_on_refrain_mode_changed)
+	_refrain_toolbar.retry_pressed.connect(_retry)
+	_refrain_toolbar.replay_pressed.connect(_replay)
+	_refrain_toolbar.trails_toggled.connect(_refrain.set_trails_visible)
 
 
 func _process(delta: float) -> void:
@@ -211,6 +230,7 @@ func _process(delta: float) -> void:
 			aim_locked = _view_mode.is_3d
 	_game.set_cue_animating(_stroke.is_active())
 	_update_cue_ball_hold()
+	_update_refrain_attention(delta)
 	_advance_cue_swap(delta)
 	if _return_to_play_cue and _can_change_cue():
 		_return_to_play_cue = false
@@ -375,9 +395,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if _holding_cue and key.keycode == KEY_ESCAPE:
 			_set_holding_cue(false)
+		elif key.keycode == KEY_BACKSPACE:
+			# REFRAIN モード中は RETRY、本番では REFRAIN メニューを開く
+			if _refrain.mode_active:
+				_retry()
+			else:
+				_open_panel(_refrain_panel)
 		elif _view_mode.is_3d and key.keycode == KEY_C:
 			_view3d.reset_camera_orbit()
-		elif key.keycode == KEY_R:
+		elif key.keycode == KEY_R and not _refrain.mode_active:  # REFRAIN 中は本番を守るため無効
 			_set_holding_cue(false)
 			_end_mouse_aim()
 			_cancel_charge()
@@ -574,6 +600,7 @@ func _on_spin_changed(x: float, y: float) -> void:
 
 ## ラックを組み直したとき(R キーなど): ブレイクの準備。
 func _on_balls_reset() -> void:
+	_refrain_seen = false
 	_prepare_break(true)
 
 
@@ -664,6 +691,167 @@ func _on_move_cue_ball_requested() -> void:
 	_game.start_manual_ball_in_hand()
 
 
+# --- REFRAIN -------------------------------------------------------------------
+
+## 本番の試合の2回目のショットが終わってから、REFRAIN をまだ開いていない間、REFRAIN ボタンを弱く明滅させる。
+func _update_refrain_attention(delta: float) -> void:
+	var attention: bool = (not _refrain.mode_active and not _refrain_seen
+			and _refrain.live_shot_count >= REFRAIN_ATTENTION_SHOTS)
+	if not attention:
+		_refrain_blink_time = 0.0
+		_refrain_button.self_modulate = Color.WHITE
+		return
+	_refrain_blink_time += delta
+	var k: float = 0.5 - 0.5 * cos(_refrain_blink_time * TAU / REFRAIN_BLINK_PERIOD)
+	_refrain_button.self_modulate = Color.WHITE.lerp(REFRAIN_BLINK_COLOR, k)
+
+
+## REFRAIN メニューの中身(1〜3つ前のショットの説明、選べるか、モード中か)をそろえる。
+func _sync_refrain_panel() -> void:
+	var infos: Array[String] = []
+	for entry in _refrain.history:
+		infos.append(_describe_shot(entry))
+	var can_pick: bool = _refrain.mode_active or (not _physics.is_any_moving() and not _stroke.is_active())
+	_refrain_panel.set_entries(infos, can_pick)
+	_refrain_panel.set_mode(_refrain.mode_active, _refrain.mode_index)
+
+
+## 履歴の1本の説明(例: "BREAK 200%  OK"、"PLAY 45%  SCRATCH")。
+func _describe_shot(entry: Dictionary) -> String:
+	var data: ShotData = entry["data"]
+	var result: PackedStringArray = []
+	for reason in entry["fouls"]:
+		match reason:
+			NineBallRules.FoulReason.NO_BALL_CONTACT:
+				result.append("NO CONTACT")
+			NineBallRules.FoulReason.WRONG_FIRST_CONTACT:
+				result.append("WRONG FIRST")
+			NineBallRules.FoulReason.SCRATCH:
+				result.append("SCRATCH")
+	return "%s %d%%  %s" % [CueType.display_name(data.cue_kind), roundi(data.power * 100.0),
+			"OK" if result.is_empty() else "+".join(result)]
+
+
+func _on_refrain_shot_selected(index: int) -> void:
+	_refrain_panel.close()
+	_enter_refrain(index)
+
+
+func _on_refrain_exit_requested() -> void:
+	_refrain_panel.close()
+	_exit_refrain()
+
+
+## 操作中のものをすべて止める(REFRAIN で盤面を入れ替える前)。
+func _stop_for_refrain() -> void:
+	_set_holding_cue(false)
+	_end_mouse_aim()
+	_cancel_charge()
+	_stroke.cancel()
+	_game.set_cue_animating(false)
+	_auto_overview = false
+
+
+## 照準・撞点・キューを ShotData に合わせる(持ち替えの演出なし)。
+func _apply_shot_data(data: ShotData) -> void:
+	aim_direction = data.aim_direction.normalized()
+	_spin_control.set_spin(data.spin_x, data.spin_y)
+	cue_kind = data.cue_kind
+	_cue_swap_time = -1.0
+	_apply_cue_visual(cue_kind)
+
+
+## REFRAIN モードに入る(モード中なら練習するショットを替える)。本番のボールが動いている間は入れない。
+func _enter_refrain(index: int) -> void:
+	if not _refrain.mode_active and (_physics.is_any_moving() or _stroke.is_active()):
+		return
+	_stop_for_refrain()
+	var live_ui: Dictionary = {
+		"aim": aim_direction,
+		"spin": Vector2(spin_x, spin_y),
+		"cue_kind": cue_kind,
+		"is_break_shot": _is_break_shot,
+		"return_to_play_cue": _return_to_play_cue,
+		"foul_visible": _foul_panel.visible,
+		"foul_text": _foul_label.text,
+	}
+	if not _refrain.enter(index, live_ui):
+		return
+	_set_up_refrain_attempt()
+
+
+## RETRY(モード中): 練習しているショットを打つ前の盤面・照準・撞点・キューに戻す。ショット中でも戻せる。
+func _retry() -> void:
+	if not _refrain.mode_active:
+		return
+	_stop_for_refrain()
+	if _refrain.retry():
+		_set_up_refrain_attempt()
+
+
+## REPLAY(モード中): 盤面を戻して、元のショットをストロークの演出からもう一度打つ。
+func _replay() -> void:
+	if not _refrain.mode_active:
+		return
+	_stop_for_refrain()
+	var data: ShotData = _refrain.start_replay()
+	if data == null:
+		return
+	_set_up_refrain_attempt()
+	var cue_ball: BallState = _physics.get_ball(0)
+	if cue_ball == null or cue_ball.is_pocketed:
+		return
+	power = data.power
+	_power_known = true
+	_stroke.start(data, cue_ball.position)
+	_game.set_cue_animating(true)
+
+
+## 練習しているショットを打つ前の状態(照準・撞点・キュー・ブレイクかどうか)にそろえる。
+func _set_up_refrain_attempt() -> void:
+	var data: ShotData = _refrain.base_shot_data()
+	if data != null:
+		_apply_shot_data(data)
+	_is_break_shot = _refrain.last_shot_was_break()
+	_return_to_play_cue = false
+	aim_locked = true
+	_power_known = false
+	_clear_foul_banner()
+	_view3d.reset_camera_orbit()
+
+
+## REFRAIN モードを抜けて、本番の盤面と UI の状態に戻す。
+func _exit_refrain() -> void:
+	if not _refrain.mode_active:
+		return
+	_stop_for_refrain()
+	var ui: Dictionary = _refrain.exit()
+	if ui.is_empty():
+		return
+	aim_direction = ui["aim"]
+	var spin: Vector2 = ui["spin"]
+	_spin_control.set_spin(spin.x, spin.y)
+	cue_kind = ui["cue_kind"]
+	_cue_swap_time = -1.0
+	_apply_cue_visual(cue_kind)
+	_is_break_shot = ui["is_break_shot"]
+	_return_to_play_cue = ui["return_to_play_cue"]
+	aim_locked = true
+	_power_known = false
+	_foul_label.text = ui["foul_text"]
+	_foul_panel.visible = ui["foul_visible"]
+	_view3d.reset_camera_orbit()
+
+
+## REFRAIN モードのオン/オフで、REFRAIN ボタンを青くし、ツールバーを出す。
+func _on_refrain_mode_changed(active: bool) -> void:
+	RefrainStyle.apply_button(_refrain_button, active)
+	_refrain_toolbar.visible = active
+	if active:
+		_refrain_toolbar.sync(_refrain.mode_index, _refrain.trails_visible)
+	ToggleFx.play(_refrain_button)
+
+
 ## SETTINGS / REFRAIN 画面を開く。操作中のキュー・ゲージは解除する(開いている間はゲームが止まる)。
 func _open_panel(panel: ModalPanel) -> void:
 	if _settings_panel.is_open() or _refrain_panel.is_open():
@@ -672,6 +860,9 @@ func _open_panel(panel: ModalPanel) -> void:
 	_end_mouse_aim()
 	_cancel_charge()
 	_settings_panel.set_move_cue_ball_enabled(_game.can_shoot() and not _stroke.is_active())
+	if panel == _refrain_panel:
+		_refrain_seen = true
+		_sync_refrain_panel()
 	_left_pressed = false
 	_orbiting = false
 	_looking = false

@@ -8,6 +8,8 @@ extends Node
 signal ball_pocketed(ball_id: int)
 ## 2球が接近衝突したときに発行する(ルール側が購読する)。
 signal balls_collided(ball_a_id: int, ball_b_id: int)
+## 動いているボールがある間、固定刻みを1回進めるたびに発行する(軌跡の記録などの読み取り用)。
+signal stepped
 
 const FIXED_DT: float = 1.0 / 120.0
 ## 描画が遅れたときに1フレームで進める最大ステップ数(超えた分は捨てる)。
@@ -56,6 +58,7 @@ func step(dt: float) -> void:
 	var sub_dt: float = dt / float(substeps)
 	for _i in range(substeps):
 		_substep(sub_dt)
+	stepped.emit()
 
 
 func get_ball(ball_id: int) -> BallState:

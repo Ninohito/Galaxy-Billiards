@@ -7,6 +7,7 @@ extends Node3D
 ## 配色は2D(table_renderer.gd / cue_renderer.gd)に合わせている。
 ## 画面の位置から球・台の上の点を求める問い合わせ(pick_ball / table_point / is_on_table / project_ball)も持つ(読み取りのみ)。
 ## 手球を動かせる状態(set_ball_in_hand)では、手球の周りに黄緑のリングを表示する。
+## REFRAIN の前回の軌跡(RefrainManager.shown_trails())を、クロスの上に線で描く(2Dの RefrainTrailRenderer と同じ色)。
 
 const CLOTH_COLOR: Color = Color("1f6b5a")
 const CUSHION_COLOR: Color = Color("2b8f78")
@@ -70,6 +71,7 @@ var _cue_wire_material: StandardMaterial3D = null
 var _cue_part_keys: Array[String] = []
 var _cue_kind: CueType.Kind = CueType.Kind.PLAY
 var _guide_mesh: ImmediateMesh = ImmediateMesh.new()
+var _trail_mesh: ImmediateMesh = ImmediateMesh.new()
 var _guide_material: StandardMaterial3D = null
 var _ghost: MeshInstance3D = null
 
@@ -96,6 +98,7 @@ var _in_hand_ripple: MeshInstance3D = null
 var _in_hand_ripple_material: StandardMaterial3D = null
 
 @onready var _physics: BilliardPhysicsWorld = $"../../../PhysicsWorld"
+@onready var _refrain: RefrainManager = $"../../../RefrainManager"
 
 
 func _ready() -> void:
@@ -104,6 +107,7 @@ func _ready() -> void:
 	_build_cue()
 	_build_guides()
 	_build_in_hand_marks()
+	_build_trails()
 	_camera = CameraRig3D.new()
 	add_child(_camera)
 	_camera.current = true
@@ -309,6 +313,60 @@ func _process(delta: float) -> void:
 	_update_cue()
 	_update_guides(cue)
 	_update_in_hand_marks(cue, moving, delta)
+
+
+# --- REFRAIN の前回の軌跡 ---------------------------------------------------
+
+func _build_trails() -> void:
+	var material: StandardMaterial3D = _material(Color.WHITE, true)
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var node: MeshInstance3D = MeshInstance3D.new()
+	node.mesh = _trail_mesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	_refrain.previous_trails_changed.connect(_rebuild_trails)
+
+
+func _rebuild_trails() -> void:
+	_trail_mesh.clear_surfaces()
+	var trails: Dictionary = _refrain.shown_trails()
+	if trails.is_empty():
+		return
+	const HEIGHT: float = 0.25
+	var r: float = TableGeometry.BALL_RADIUS
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	for id in trails.keys():
+		var trail: Dictionary = trails[id]
+		var points: PackedVector2Array = trail["points"]
+		if points.size() < 2:
+			continue
+		var base: Color = RefrainTrailRenderer.trail_color(id)
+		var line: Color = Color(base, RefrainTrailRenderer.TRAIL_ALPHA)
+		for i in range(points.size() - 1):
+			_trail_mesh.surface_set_color(line)
+			_trail_mesh.surface_add_vertex(View3DMapping.to_3d(points[i], HEIGHT))
+			_trail_mesh.surface_set_color(line)
+			_trail_mesh.surface_add_vertex(View3DMapping.to_3d(points[i + 1], HEIGHT))
+		var end: Vector2 = points[points.size() - 1]
+		var rest: Color = Color(base, RefrainTrailRenderer.REST_ALPHA)
+		var segs: Array[PackedVector2Array] = []
+		if trail["pocketed"]:
+			segs.append(PackedVector2Array([end + Vector2(-2, -2), end + Vector2(2, 2)]))
+			segs.append(PackedVector2Array([end + Vector2(-2, 2), end + Vector2(2, -2)]))
+		else:
+			const SIDES: int = 24
+			for k in range(SIDES):
+				segs.append(PackedVector2Array([
+						end + Vector2.from_angle(TAU * k / SIDES) * r,
+						end + Vector2.from_angle(TAU * (k + 1) / SIDES) * r]))
+		for seg in segs:
+			_trail_mesh.surface_set_color(rest)
+			_trail_mesh.surface_add_vertex(View3DMapping.to_3d(seg[0], HEIGHT))
+			_trail_mesh.surface_set_color(rest)
+			_trail_mesh.surface_add_vertex(View3DMapping.to_3d(seg[1], HEIGHT))
+	_trail_mesh.surface_end()
 
 
 # --- 手球を動かせる状態の表示 -------------------------------------------------

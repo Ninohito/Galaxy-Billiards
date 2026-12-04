@@ -1,6 +1,6 @@
 [gd_scene load_steps=4 format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/modal_panel.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/ui/refrain_panel.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_module"]
 bg_color = Color(0.055, 0.29, 0.15, 1)
@@ -37,9 +37,9 @@ color = Color(0.02, 0.01, 0.06, 0.6)
 [node name="Window" type="Panel" parent="."]
 layout_mode = 0
 offset_left = 200.0
-offset_top = 80.0
+offset_top = 92.0
 offset_right = 440.0
-offset_bottom = 220.0
+offset_bottom = 262.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_module")
 
 [node name="Title" type="Label" parent="Window"]
@@ -65,21 +65,153 @@ theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.45, 0.42, 0.2, 1)
 theme_override_font_sizes/font_size = 8
 theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
 theme_override_styles/hover = SubResource("StyleBoxFlat_module")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
 theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
 text = "CLOSE"
 
-[node name="ComingSoon" type="Label" parent="Window"]
+[node name="Hint" type="Label" parent="Window"]
 layout_mode = 0
 offset_left = 8.0
-offset_top = 50.0
+offset_top = 24.0
 offset_right = 232.0
-offset_bottom = 90.0
+offset_bottom = 48.0
 theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
-theme_override_font_sizes/font_size = 10
-text = "COMING SOON"
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 8
+text = "PICK A SHOT TO PRACTICE FROM THE SAME LAYOUT.\nTHE GAME WAITS UNTIL YOU EXIT REFRAIN."
+horizontal_alignment = 0
 vertical_alignment = 1
+
+[node name="Shot1Button" type="Button" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 54.0
+offset_right = 92.0
+offset_bottom = 68.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.45, 0.42, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = "1 SHOT AGO"
+
+[node name="Shot1Info" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 54.0
+offset_right = 234.0
+offset_bottom = 68.0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+text = "--"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="Shot2Button" type="Button" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 72.0
+offset_right = 92.0
+offset_bottom = 86.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.45, 0.42, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = "2 SHOTS AGO"
+
+[node name="Shot2Info" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 72.0
+offset_right = 234.0
+offset_bottom = 86.0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+text = "--"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="Shot3Button" type="Button" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 90.0
+offset_right = 92.0
+offset_bottom = 104.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.45, 0.42, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = "3 SHOTS AGO"
+
+[node name="Shot3Info" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 90.0
+offset_right = 234.0
+offset_bottom = 104.0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+text = "--"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="ExitButton" type="Button" parent="Window"]
+visible = false
+layout_mode = 0
+offset_left = 8.0
+offset_top = 112.0
+offset_right = 234.0
+offset_bottom = 126.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.45, 0.42, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+text = "EXIT REFRAIN  (BACK TO THE GAME)"
+
+[node name="Footer" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 132.0
+offset_right = 232.0
+offset_bottom = 164.0
+theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+text = "IN REFRAIN: RETRY (BACKSPACE) / REPLAY / TRAIL\nTOOLS APPEAR UNDER THE REFRAIN BUTTON."
+horizontal_alignment = 0
+vertical_alignment = 1
+

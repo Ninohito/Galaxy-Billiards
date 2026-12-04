@@ -20,6 +20,7 @@ const POCKET_DEEP: Color = Color("04020a")
 @onready var _aiming_guide: Node2D = $AimingGuide
 @onready var _selection_tag: Node2D = $SelectionTag
 @onready var _cue_in_hand: Node2D = $CueBallInHand
+@onready var _refrain_trails: Node2D = $RefrainTrails
 
 
 func _ready() -> void:
@@ -28,6 +29,7 @@ func _ready() -> void:
 	_aiming_guide.position = TableGeometry.get_playfield_origin()
 	_selection_tag.position = TableGeometry.get_playfield_origin()
 	_cue_in_hand.position = TableGeometry.get_playfield_origin()
+	_refrain_trails.position = TableGeometry.get_playfield_origin()
 
 
 func _draw() -> void:

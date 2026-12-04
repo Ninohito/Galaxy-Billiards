@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/rendering/background_renderer.gd" id="1_bg"]
 [ext_resource type="PackedScene" path="res://scenes/table.tscn" id="2_table"]
@@ -12,6 +12,7 @@
 [ext_resource type="Shader" path="res://shaders/map_overlay.gdshader" id="10_overlay"]
 [ext_resource type="Script" path="res://scripts/rendering/view3d/ball_tag_overlay_3d.gd" id="12_tag3d"]
 [ext_resource type="Script" path="res://scripts/rendering/map_ball_highlight.gd" id="11_highlight"]
+[ext_resource type="Script" path="res://scripts/gameplay/refrain_manager.gd" id="13_refrain"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_overlay"]
 shader = ExtResource("10_overlay")
@@ -73,6 +74,9 @@ script = ExtResource("4_shot")
 
 [node name="GameManager" type="Node" parent="."]
 script = ExtResource("5_gm")
+
+[node name="RefrainManager" type="Node" parent="."]
+script = ExtResource("13_refrain")
 
 [node name="BallHover" type="Node" parent="."]
 script = ExtResource("6_hover")

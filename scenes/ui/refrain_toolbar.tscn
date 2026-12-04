@@ -1,0 +1,94 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/refrain_toolbar.gd" id="1_script"]
+
+[node name="RefrainToolbar" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 0
+offset_left = 548.0
+offset_top = 24.0
+offset_right = 636.0
+offset_bottom = 152.0
+mouse_filter = 2
+script = ExtResource("1_script")
+
+[node name="ShotLabel" type="Label" parent="."]
+layout_mode = 0
+offset_top = 0.0
+offset_right = 88.0
+offset_bottom = 12.0
+theme_override_font_sizes/font_size = 8
+text = "SHOT -1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RetryButton" type="Button" parent="."]
+layout_mode = 0
+offset_top = 14.0
+offset_right = 88.0
+offset_bottom = 28.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+text = "RETRY (BKSP)"
+
+[node name="ReplayButton" type="Button" parent="."]
+layout_mode = 0
+offset_top = 30.0
+offset_right = 88.0
+offset_bottom = 44.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+text = "REPLAY"
+
+[node name="TrailButton" type="Button" parent="."]
+layout_mode = 0
+offset_top = 46.0
+offset_right = 88.0
+offset_bottom = 60.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+toggle_mode = true
+button_pressed = true
+text = "TRAIL ON"
+
+[node name="SlowButton" type="Button" parent="."]
+layout_mode = 0
+offset_top = 62.0
+offset_right = 88.0
+offset_bottom = 76.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+disabled = true
+text = "SLOW (SOON)"
+
+[node name="StepButton" type="Button" parent="."]
+layout_mode = 0
+offset_top = 78.0
+offset_right = 88.0
+offset_bottom = 92.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+disabled = true
+text = "STEP (SOON)"
+
+[node name="MarksButton" type="Button" parent="."]
+layout_mode = 0
+offset_top = 94.0
+offset_right = 88.0
+offset_bottom = 108.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+disabled = true
+text = "MARKS (SOON)"
+
+[node name="LayoutButton" type="Button" parent="."]
+layout_mode = 0
+offset_top = 110.0
+offset_right = 88.0
+offset_bottom = 124.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+disabled = true
+text = "LAYOUT (SOON)"
+

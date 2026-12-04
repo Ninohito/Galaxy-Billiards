@@ -89,6 +89,7 @@
 - `tests/game_flow.gd`: main.tscn を使い、正しいブレイク / 空振り / スクラッチ復帰 / 違う球へのファーストタッチを確認する。
 - `tests/spin_shots.gd`: 手球と的球を一直線に置き、撞点の縦だけを変えて当てる。押しほど前・引きほど手前に止まること(単調)、近距離のフル引きが戻ることを確認する。
 - `tests/break_shots.gd`: まっすぐ・サイドブレイク(手球の位置5通り)× キュー・強さ・撞点で、照準を少しずつずらして打ち、入った球・スクラッチ・ファーストタッチ・停止時間と、物理の異常を確認する。照準 ±0.2°・±0.4° のブレイクが左右反転の結果になること(同時衝突の処理)も確認する。
+- `tests/refrain_retry.gd`: REFRAIN モード(履歴、2つ前のショットに入る、同じショットが同じ結果になること、RETRY・REPLAY・ショット中の RETRY、軌跡のトグル、モード中の R 無効、EXIT で本番に戻ること、R で履歴が消えること)を確認する。
 - 実行: `<Godot実行ファイル> --headless --path . -s res://tests/physics_soak.gd`(game_flow も同様)。物理・ルールを変えたら全部流す。
 
 ## Milestone 3b-1: 3D視点(ユーザー指示)
@@ -119,7 +120,7 @@
 - 3Dでショット中(ストローク開始〜全ボール停止)にマップ表示を隠すかは SETTINGS の「HIDE MAP DURING SHOT」(`GameSettings.hide_map_during_shot`、既定はON = 隠す。ユーザー指示)。ONならフェードアウトして隠す(`ViewModeController.set_map_suppressed`)。
 
 ## 設定画面・REFRAIN画面
-- 画面上部: 左上の歯車ボタン = SETTINGS、右上の REFRAIN ボタン = REFRAIN(中身は未実装、COMING SOON のみ)。
+- 画面上部: 左上の歯車ボタン = SETTINGS、右上の REFRAIN ボタン = REFRAIN(下の「REFRAIN」の節)。
 - 共通部分は `scripts/ui/modal_panel.gd`(開いている間は `get_tree().paused`、パネルだけ `PROCESS_MODE_ALWAYS`。CLOSE / Esc / 外側クリックで閉じる)。シーンは `scenes/ui/settings_panel.tscn` と `refrain_panel.tscn`。
 - 設定値は `scripts/settings/game_settings.gd`(static 変数、`user://settings.cfg` に保存)。表示・操作の好みだけを置き、物理・ルールの値は置かない。設定項目を増やすときはここと `settings_panel.gd/.tscn` に追加する。
 - ドット絵アイコン(歯車・矢印)は `scripts/ui/pixel_icons.gd`。
@@ -131,3 +132,18 @@
 - 表示: 手球の周りに黄緑のリング+外へ広がる波紋(持っている間は波紋なしで明るく)。置ける範囲は強調しない(ユーザー指示。台の見た目はそのまま)。2D = `cue_ball_in_hand_indicator.gd`(Table の Balls の下)、3D = `TableView3D._update_in_hand_marks`(UI が `set_ball_in_hand` で状態を渡す)。
 - SETTINGS の MOVE CUE BALL ボタン: 押すと画面を閉じて手球を動かせる状態にする(ボールが止まっているときだけ押せる)。
 
+## REFRAIN(ユーザー了承済みの方針: 同じショットに戻って、くり返して身につける)
+- REFRAIN は特定のモード(練習場)。REFRAIN ボタン(本番では Backspace でも)でメニューを開き、本番の1〜3つ前のショットを選ぶとモードに入る。
+  - モードに入ると、選んだショットを打つ前の盤面・照準・撞点・キューになる。何度でも打ち直し(RETRY)・元のショットの見返し(REPLAY)ができる。
+  - モード中は REFRAIN ボタン・メニュー・ツールバーが青(`scripts/ui/refrain_style.gd`)。REFRAIN ボタンの下にツールバー(`scenes/ui/refrain_toolbar.tscn` + `refrain_toolbar.gd`): SHOT -n 表示、RETRY(Backspace)、REPLAY、TRAIL ON/OFF。SLOW・STEP(コマ送り)・MARKS(印)・LAYOUT(配置記録)は置き場所だけ(押せない。ユーザー指示で中身は後)。
+  - メニューの EXIT REFRAIN で、モードに入る前の本番の盤面と UI の状態(照準・撞点・キュー・ブレイクかどうか・ファウル表示)に戻る。モード中のショットは本番の履歴・試合の数に入らない。モード中は R(ラックの組み直し)は効かない。
+  - 本番のボールが動いている間はモードに入れない(モード中の切り替え・EXIT はいつでも)。
+- 明滅: 本番の試合の2回目のショットが終わってから、REFRAIN メニューを一度開くまで、REFRAIN ボタンが弱く明滅する(`self_modulate`)。R で組み直すとまた2回目の後から。
+- 構成: `scripts/gameplay/refrain_manager.gd`(Main の RefrainManager)。
+  - 本番の直近3本を `history` に持つ(打つ直前の状態・ShotData・軌跡・ファウル)。打つ直前の状態は `GameManager.pre_shot(snapshot, data)` で受け取る(`capture_snapshot`: 球の位置・向き・ポケット済みか、手球を動かせる状態、ブレイク前か)。盤面を戻すのは `GameManager.restore_snapshot`(全ボールを止め、ルールの途中経過は捨てる)。
+  - `enter(index, live_ui)` / `exit()` / `retry()` / `start_replay()`。本番の UI の状態は UI から預かって `exit()` で返す。照準などを戻すのは UI(`UIController._enter_refrain` / `_retry` / `_replay` / `_exit_refrain`)。
+  - REPLAY は盤面を戻して同じ ShotData をストロークの演出から打ち直す(再計算)。物理は固定刻みで決定的なので、同じ実行中なら元と同じ結果になる(テストで確認)。R1 の案では位置の記録から再生する予定だったが、回転の見た目・スローやコマ送り(今後)との相性から再計算にした。
+  - 軌跡は `BilliardPhysicsWorld.stepped`(動いている間、固定刻みごと)で、動いた球の位置を1px以上動くたびに記録する。モードに入ると選んだショットの元の軌跡を表示し、打ち直してから RETRY すると、そのとき打った軌跡が前回の軌跡になる(REPLAY は変えない)。表示は `shown_trails()`(モード中・TRAIL ON のときだけ)。
+- 表示: 2D = `scripts/rendering/refrain_trail_renderer.gd`(Table の一番下。手球は白、的球はその色の線、止まった位置に点線の輪、落ちた球は×。マップ表示の中では描かない)、3D = `TableView3D._rebuild_trails`。
+- メニュー: `scripts/ui/refrain_panel.gd` + `scenes/ui/refrain_panel.tscn`(1〜3つ前のショットのボタンと説明 "BREAK 200%  OK" など、モード中は EXIT REFRAIN)。
+- 今後: R2 = 何を変えたかの表示・軌跡を複数回分 / R3 = SLOW・STEP・MARKS / R4 = LAYOUT(配置の記録)。

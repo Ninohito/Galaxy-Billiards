@@ -13,6 +13,11 @@ signal balls_reset
 signal shot_started
 ## 全ボール停止後にルール判定結果が確定したときに発行する。
 signal shot_evaluated(fouls: Array[NineBallRules.FoulReason])
+## ショットが発射された直後、何かを変える前に発行する。snapshot は打つ直前の状態(capture_snapshot)。
+## REFRAIN(Refrain Manager)が RETRY のために受け取る。
+signal pre_shot(snapshot: Dictionary, data: ShotData)
+## restore_snapshot で打つ前の状態に戻したときに発行する。
+signal snapshot_restored
 
 ## ゲームの進行状態。
 enum State { AIMING, BALLS_MOVING }
@@ -168,7 +173,47 @@ static func head_string_x() -> float:
 	return TableGeometry.get_head_spot().x
 
 
-func _on_shot_fired(_data: ShotData) -> void:
+## 今の状態(球の配置・向き・ポケット済みか、手球を動かせる状態、ブレイク前か)を記録する。
+## ショット中に呼ぶと、その時点の位置になる(打つ直前の状態は pre_shot で受け取る)。
+func capture_snapshot() -> Dictionary:
+	var balls: Array[Dictionary] = []
+	for state in ball_states:
+		balls.append({
+			"id": state.ball_id,
+			"position": state.position,
+			"orientation": state.orientation,
+			"pocketed": state.is_pocketed,
+		})
+	return {
+		"balls": balls,
+		"ball_in_hand": ball_in_hand,
+		"behind_head_string": ball_in_hand_behind_head_string,
+		"break_pending": _break_pending,
+	}
+
+
+## capture_snapshot の状態に戻す。ボールはすべて止め、ショット中ならその判定は捨てる(打つ前に戻る)。
+func restore_snapshot(snapshot: Dictionary) -> void:
+	for entry in snapshot["balls"]:
+		var state: BallState = _physics.get_ball(int(entry["id"]))
+		if state == null:
+			continue
+		state.position = entry["position"]
+		state.orientation = entry["orientation"]
+		state.is_pocketed = entry["pocketed"]
+		state.velocity = Vector2.ZERO
+		state.spin = Vector2.ZERO
+	_rules.reset()
+	game_state = State.AIMING
+	ball_in_hand = snapshot["ball_in_hand"]
+	ball_in_hand_behind_head_string = snapshot["behind_head_string"]
+	cue_ball_held = false
+	_break_pending = snapshot["break_pending"]
+	snapshot_restored.emit()
+
+
+func _on_shot_fired(data: ShotData) -> void:
+	pre_shot.emit(capture_snapshot(), data)
 	ball_in_hand = false
 	cue_ball_held = false
 	_break_pending = false
