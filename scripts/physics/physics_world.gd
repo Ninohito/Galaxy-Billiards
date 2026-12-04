@@ -10,10 +10,19 @@ signal ball_pocketed(ball_id: int)
 signal balls_collided(ball_a_id: int, ball_b_id: int)
 ## 動いているボールがある間、固定刻みを1回進めるたびに発行する(軌跡の記録などの読み取り用)。
 signal stepped
+## 当たりの強さの通知(音など表示側の読み取り用。ルールは使わない)。speed: 当たる向きの速さ(px/s)。
+## 2球が当たった(balls_collided と同じ時に出る。speed は近づく速さ)。
+signal ball_hit(ball_a_id: int, ball_b_id: int, speed: float)
+## クッション・ツノに当たった(speed は反射で変わった速度の大きさ)。
+signal cushion_hit(ball_id: int, speed: float)
+## ポケットに落ちた(ball_pocketed と同じ時に出る。speed は落ちる直前の速さ)。
+signal pocket_entered(ball_id: int, speed: float)
 
 const FIXED_DT: float = 1.0 / 120.0
 ## 描画が遅れたときに1フレームで進める最大ステップ数(超えた分は捨てる)。
 const MAX_STEPS_PER_FRAME: int = 8
+## これより弱いクッションへの当たりは cushion_hit を出さない(押し付けられたまま転がっているときなど)。
+const CUSHION_HIT_MIN_SPEED: float = 8.0
 ## 1サブステップで1球が動く最大距離(ボール半径に対する比)。すり抜け防止と、衝突位置の精度のため。
 ## 小さいほど照準線の予測と実際の衝突のずれが減る(0.5 だと的球の向きが数度ずれる)。
 const MAX_MOVE_RATIO: float = 0.1
@@ -108,7 +117,11 @@ func _substep(sub_dt: float) -> void:
 	# 4. クッション・ツノ(ジョー)との衝突。ツノに当たれば、その形に応じて反射する
 	for state in balls:
 		if not state.is_pocketed:
-			CushionCollision.resolve(state, _rails, TableGeometry.PLAYFIELD_SIZE)
+			var before: Vector2 = state.velocity
+			if CushionCollision.resolve(state, _rails, TableGeometry.PLAYFIELD_SIZE):
+				var change: float = (state.velocity - before).length()
+				if change >= CUSHION_HIT_MIN_SPEED:
+					cushion_hit.emit(state.ball_id, change)
 			_check_out_of_field(state)
 	# 5. 摩擦(滑り → 転がり)
 	for state in balls:
@@ -157,8 +170,10 @@ func _resolve_ball_collisions() -> void:
 			var a: BallState = contacts[i]["a"]
 			var b: BallState = contacts[i]["b"]
 			var approaching: bool = BallCollision.get_approach_lead(a, b) >= 0.0
+			var closing: float = _closing_speed(a, b)
 			if BallCollision.resolve(a, b) and approaching:
 				balls_collided.emit(a.ball_id, b.ball_id)
+				ball_hit.emit(a.ball_id, b.ball_id, closing)
 		else:
 			_resolve_simultaneous(contacts.slice(i, group_end))
 		i = group_end
@@ -179,12 +194,26 @@ func _resolve_simultaneous(group: Array) -> void:
 			pairs.append([a, b])
 		else:
 			BallCollision.separate(a, b)
+	var closing: Array[float] = []
+	for pair in pairs:
+		closing.append(_closing_speed(pair[0], pair[1]))
 	if pairs.size() == 1:
 		BallCollision.resolve(pairs[0][0], pairs[0][1])
 	elif pairs.size() > 1:
 		BallCollision.resolve_group(pairs)
-	for pair in pairs:
-		balls_collided.emit((pair[0] as BallState).ball_id, (pair[1] as BallState).ball_id)
+	for k in range(pairs.size()):
+		var a: BallState = pairs[k][0]
+		var b: BallState = pairs[k][1]
+		balls_collided.emit(a.ball_id, b.ball_id)
+		ball_hit.emit(a.ball_id, b.ball_id, closing[k])
+
+
+## 2球が中心を結ぶ向きに近づく速さ(離れていれば0)。
+func _closing_speed(a: BallState, b: BallState) -> float:
+	var offset: Vector2 = b.position - a.position
+	if offset.length_squared() < 0.000001:
+		return (a.velocity - b.velocity).length()
+	return maxf((a.velocity - b.velocity).dot(offset.normalized()), 0.0)
 
 
 func _compare_contacts(x: Dictionary, y: Dictionary) -> bool:
@@ -205,6 +234,7 @@ func _check_pocket(state: BallState) -> void:
 			state.velocity = Vector2.ZERO
 			state.spin = Vector2.ZERO
 			ball_pocketed.emit(state.ball_id)
+			pocket_entered.emit(state.ball_id, speed)
 			return
 
 
@@ -215,7 +245,9 @@ func _check_out_of_field(state: BallState) -> void:
 	var margin: float = TableGeometry.POCKET_DROP_DEPTH + OUT_OF_FIELD_EXTRA
 	if state.position.x < -margin or state.position.x > size.x + margin \
 			or state.position.y < -margin or state.position.y > size.y + margin:
+		var speed: float = state.velocity.length()
 		state.is_pocketed = true
 		state.velocity = Vector2.ZERO
 		state.spin = Vector2.ZERO
 		ball_pocketed.emit(state.ball_id)
+		pocket_entered.emit(state.ball_id, speed)

@@ -52,6 +52,13 @@ extends CanvasLayer
 ## SPIN の矢印ボタン : 撞点の X・Y を SPIN_BUTTON_STEP ずつ増減(2D・3Dとも)。
 
 ## 照準が動くために必要な、手球からカーソルまでの最小距離(px)。
+
+## パワーゲージが動き出した / 中止された(音など表示側の読み取り用)。
+signal charge_started
+signal charge_cancelled
+## キューを持ち替えた(音など表示側の読み取り用)。
+signal cue_swapped(kind: CueType.Kind)
+
 const MIN_AIM_DISTANCE: float = 4.0
 ## 固定中のホイール微調整の角度(ラジアン。約0.5度)。
 const AIM_FINE_STEP: float = 0.008727
@@ -569,6 +576,7 @@ func set_cue_kind(kind: CueType.Kind) -> void:
 	if kind != cue_kind:
 		cue_kind = kind
 		_cue_swap_time = 0.0  # 引いて戻すアニメーション。見た目は半分の時点で替わる
+		cue_swapped.emit(kind)
 	ToggleFx.play(_cue_button)
 
 
@@ -1025,6 +1033,7 @@ func _start_charge() -> void:
 	_locked_before_charge = aim_locked
 	aim_locked = true
 	_gauge.start()
+	charge_started.emit()
 
 
 ## ゲージを止め、確定した強さでストロークアニメーションを開始する(発射はインパクト時)。
@@ -1046,6 +1055,7 @@ func _cancel_charge() -> void:
 		return
 	_gauge.stop()
 	aim_locked = _locked_before_charge
+	charge_cancelled.emit()
 
 
 func _update_cue_visual(can_shoot: bool) -> void:

@@ -167,6 +167,23 @@
 - メニュー: `scripts/ui/refrain_panel.gd` + `scenes/ui/refrain_panel.tscn`(1〜3つ前のショットのボタンと説明 "BREAK 200%  OK" など、モード中は EXIT REFRAIN)。
 - 今後: R2 = 何を変えたかの表示・軌跡を複数回分 / R3 = SLOW・STEP・MARKS / R4 = LAYOUT(配置の記録)。
 
+## 効果音(ユーザー指示: 球の音とUIの音。爽快感のあるリアルな音にしたいのでフリー音源。BGMはなし)
+- 音のファイルは `assets/audio/sfx/`(CC0 のフリー音源。出典は `assets/audio/CREDITS.md`)。
+  - 球の音: itch.io「Pool And Billiards SFX Pack」(SURAJ KISPOTTA)。ball_1〜5(球どうし)・cushion_1〜3・cue_1〜4(撞く)・pocket_1。
+  - UIの音: Kenney「Interface Sounds」。click・toggle・gauge_start・cancel・foul。
+  - ユーザーが選んだ Freesound の録音(ユーザー指示: キューの持ち替えは電子音でなく重厚な物質音に):
+    - cue_swap_1〜3: 木のキューどうしが当たる音(0ms)→ キューを台に置く重い音(約170ms、見た目が替わる時点)→ チョークを短くひねる音(約300ms、小さく)を重ねたもの(`CUE_SWAP_DURATION` 0.36秒に合わせた)。
+    - break_1: 実際のブレイクの録音。ショットの最初の球どうしの当たりが `BREAK_SOUND_MIN_SPEED`(650px/s)以上のときだけ、通常の当たりの音に重ねる(BREAK 160% 以上なら鳴り、PLAY 125% では鳴らない)。
+    - ball_6・cue_5: 467054(pool ball hit)から切り出し。**CC BY 3.0 なのでクレジット必須**(CREDITS.md と README に記載済み。消さない)。他は CC0。
+  - 元の音源から、頭の無音を詰め・2回目の当たり(元の ball_3/4・shoot は約80ms後にもう1回鳴る)と余韻の末尾を切り・モノラル16bit・ピーク -1dB に揃えた。元の ball_collide_ball_6(低い音)は使わない。インポートは既定(QOA 圧縮)。
+  - 名前_1, 名前_2 … と複数あれば、鳴らすたびに前回と違うものを選ぶ。ファイルが無い音は `scripts/audio/sound_synth.gd` の合成音で鳴らす(予備)。
+- 鳴らすのは `scripts/audio/sound_manager.gd`(Main の SoundManager、`PROCESS_MODE_ALWAYS`)。表示側と同じく読み取るだけで、物理・ルールは変えない。
+  - 物理の通知(音用。ルールは使わない): `BilliardPhysicsWorld.ball_hit(a, b, 近づく速さ)`・`cushion_hit(id, 反射で変わった速度の大きさ)`(`CUSHION_HIT_MIN_SPEED` 8px/s 未満は出さない)・`pocket_entered(id, 落ちる直前の速さ)`。音量は速さに応じる(`BALL_FULL_SPEED` などで最大、^0.6 の曲線)。音程も強さで変える(弱い 1.08 倍 → 強い 0.93 倍、±4% ばらつき)。
+  - 撞く音は `ShotController.shot_fired`(強さで音量と音程)、ファウルは `GameManager.shot_evaluated`。UI は `UIController.charge_started` / `charge_cancelled` / `cue_swapped`。GameUI の下のボタンは自動でクリック音(toggle_mode のボタンは toggle)。SHOOT・CUE ボタンは別の音があるので鳴らさない。
+  - 同時に16音まで。同じ音は `MIN_INTERVAL`(25ms)以内なら前より大きいときだけ鳴らす(ブレイク対策)。
+- 音量: SETTINGS の SOUND(OFF / LOW / MID / HIGH、既定 MID。`GameSettings.sound_level`、保存する)。Master バスの音量で変える。
+- 聞こえ方は実機で未確認(波形の解析とヘッドレスで読み込み・発音の確認のみ)。試聴用に全部の音を並べた WAV を `build/sound_preview.wav` に書き出せる(git に入れない)。
+
 ## Web版(GitHub Pages)(ユーザー指示)
 - 書き出し設定は `export_presets.cfg` の「Web」(出力 `build/web/index.html`。`build/` は git に入れない)。スレッドなし(`variant/thread_support=false`)なので、GitHub Pages のように COOP/COEP ヘッダーを付けられない場所でも動く。PWA はオフ(キャッシュで更新が遅れるのを避ける)。`tests/` と `documents/` は書き出さない。
 - 自動公開: `.github/workflows/pages.yml`。main に push すると、Linux の Godot(`GODOT_VERSION`、ローカルと合わせる)で書き出して GitHub Pages に公開する。Godot と書き出しテンプレート(Web 用だけ)はキャッシュする。テストは CI では流さない(テストは失敗しても終了コードが 0 のため)。

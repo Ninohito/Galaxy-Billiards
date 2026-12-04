@@ -246,14 +246,44 @@ text = "CLOSE THIS AND PICK UP THE CUE BALL (CLICK IT).\nBEFORE THE BREAK: BEHIN
 horizontal_alignment = 0
 vertical_alignment = 1
 
-[node name="MoreLabel" type="Label" parent="Window"]
+[node name="SoundLabel" type="Label" parent="Window"]
 layout_mode = 0
 offset_left = 8.0
-offset_top = 204.0
+offset_top = 198.0
+offset_right = 170.0
+offset_bottom = 212.0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+text = "SOUND"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="SoundButton" type="Button" parent="Window"]
+layout_mode = 0
+offset_left = 182.0
+offset_top = 198.0
+offset_right = 234.0
+offset_bottom = 212.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+text = "MID"
+
+[node name="SoundHint" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 212.0
 offset_right = 232.0
-offset_bottom = 218.0
+offset_bottom = 224.0
 theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
 theme_override_font_sizes/font_size = 8
-text = "MORE SETTINGS COMING SOON"
-horizontal_alignment = 1
+text = "VOLUME: OFF / LOW / MID / HIGH (CLICK TO CHANGE)."
+horizontal_alignment = 0
 vertical_alignment = 1

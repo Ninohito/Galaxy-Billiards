@@ -71,6 +71,15 @@
 
 過去のバージョンは [Releases](https://github.com/Ninohito/Galaxy-Billiards/releases) から、Mac / Windows / Web 版をダウンロードできます。
 
+## クレジット
+
+効果音はフリー音源を使っています(詳細は [assets/audio/CREDITS.md](assets/audio/CREDITS.md))。
+
+- ビリヤードの音: [Pool And Billiards SFX Pack](https://papapleygames.itch.io/pool-and-billiards) by SURAJ KISPOTTA(CC0)
+- UIの音: [Interface Sounds](https://kenney.nl/assets/interface-sounds) by Kenney(CC0)
+- Freesound(CC0): [snooker cue put on table](https://freesound.org/people/Caitlin_100/sounds/365536/)・[adding chalk to a snooker cue](https://freesound.org/people/Caitlin_100/sounds/365477/) by Caitlin_100、[hitting two wooden canes together](https://freesound.org/people/black_trillium/sounds/869018/) by black_trillium、[pool_break.wav](https://freesound.org/people/reg7783/sounds/204187/) by reg7783
+- "[pool ball hit](https://freesound.org/people/kelsey_w/sounds/467054/)" by kelsey_w, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)(切り出して使用)
+
 ## 開発
 
 - Godot 4.7.2(GDScript)
