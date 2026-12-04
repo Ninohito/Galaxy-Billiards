@@ -34,7 +34,7 @@ func _init() -> void:
 	]
 	# [キュー, 強さ, 撞点の縦]
 	var setups: Array = [
-		[CueType.Kind.PLAY, 2.0, 0.0],
+		[CueType.Kind.PLAY, 1.0, 0.0],  # PLAY の上限は100%
 		[CueType.Kind.BREAK, 1.6, 0.0],
 		[CueType.Kind.BREAK, 1.8, 0.0],
 		[CueType.Kind.BREAK, 2.0, 0.0],

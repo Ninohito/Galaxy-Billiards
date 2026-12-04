@@ -19,7 +19,7 @@ var running: bool = false
 var _direction: float = 1.0
 
 
-## 0 から上昇を始める。
+## 0 から上昇を始める(キューの上限によらず、常に 0〜MAX_VALUE を往復する)。
 func start() -> void:
 	value = 0.0
 	_direction = 1.0

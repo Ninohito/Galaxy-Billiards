@@ -21,6 +21,7 @@ func _on_auto_overview_toggled(pressed: bool) -> void:
 	GameSettings.auto_overview_after_shot = pressed
 	GameSettings.save()
 	_refresh()
+	ToggleFx.play(_auto_overview_button)
 
 
 func _refresh() -> void:

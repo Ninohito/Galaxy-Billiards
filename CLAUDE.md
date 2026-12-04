@@ -50,7 +50,7 @@
 - 簡易リセットは R キー(正式なリセットはMilestone 5)。
 
 ## 仕様変更(ユーザー指示)
-- ショット強度は 0〜200%(`ShotData.MAX_POWER` = 2.0)。設計書 4-4 の「0.0〜1.0」から拡張。100% = 初速400px/s、200% = 800px/s(`shot_controller.gd`)。
+- ショット強度は 0〜200%(`ShotData.MAX_POWER` = 2.0。キューごとの上限あり、下記「キューの切り替え」)。設計書 4-4 の「0.0〜1.0」から拡張。100% = 初速400px/s、200% = 800px/s(`shot_controller.gd`)。
 - 強さの指定は、上下するタイミングゲージ(`power_gauge.gd`)を止める方式。SHOOT(またはEnter)で動き出し、クリック(またはEnter)で止めて即発射。値が高いほどゲージが速く動く。
 - ゴーストボールと分離角の表示はON/OFF切替(AIMブロックの ASSIST ボタン)。OFFでも手球が描く照準線(最初の接触点まで)は常に表示する。
 
@@ -64,7 +64,7 @@
 
 ## Milestone 3b-2: 縦回転の物理(ユーザー指示: 縦回転のみ)
 - 回転は `BallState.spin`(Vector2、px/s)=「回転による接点の速さ」。`spin == velocity` で自然な転がり、0 で無回転、逆向きで引き。横回転(ひねり)は持たない。
-- 撞点: `ShotController.spin_for()` で spin = 初速 × 5/2 × (spin_y × `MAX_TIP_OFFSET_RATIO`)。撞点Y = +0.67 付近(半径の2/5の高さ)で自然な転がり。
+- 撞点: `ShotController.spin_for()` で spin = 初速 × 5/2 × (sign(y)·|y|^`SPIN_CURVE_EXPONENT` × `MAX_TIP_OFFSET_RATIO`) × キューの回転倍率。中央付近は効きにくい曲線(指数2.0: ±0.1 → 0.01の効き)。撞点Y ≒ +0.82 で自然な転がり。3Dのキュー先端の位置は撞点どおり(比例)のまま。
 - 摩擦(`friction_model.gd`): 滑り(velocity ≠ spin)の間は `SLIDING_DECELERATION`(400px/s²、暫定)、回転はその5/2倍で変わる。滑りが無くなると転がり(`ROLLING_DECELERATION` 90px/s²)。
   - このため無回転で撞いた球や、当てられた的球は、最初に滑って速さの約2/7を失ってから転がる(以前より転がる距離が短い)。
 - 球どうしの衝突では回転は変わらない(球どうしの摩擦・スローは無視)。手球の押し・引きは、衝突後に滑り摩擦で効いてくる。
@@ -73,10 +73,15 @@
 
 ## キューの切り替え(ユーザー指示)
 - 種類は `CueType.Kind`(`scripts/gameplay/cue_type.gd`): PLAY / BREAK / JUMP。`ShotData.cue_kind` で Shot Controller に渡し、初速は `ShotController.shot_speed(power, kind)` = PLAY の初速 × `CueType.speed_scale()`。
-- BREAK: 全体に1.2倍、強さ180%以上でさらに上乗せ(200%で1.25倍 → 初速1200px/s)。JUMP は仮(0.85倍のみ。物理は2Dなのでジャンプはしない)。数値は暫定。
-- 切り替え: POWER モジュールの CUE ボタン(押すたびに順送り)/ 1・2・3 キー。ゲージ・ストローク中は不可。自動では切り替わらない。
-- 見た目: 色だけ変える(`CueRenderer.KIND_COLORS`、3Dも同じ色。ワイヤーフレームは PLAY 水色 / BREAK 橙 / JUMP 紫)。形・長さは共通。
-- 最高速が上がったので `MAX_SUBSTEPS` を24に(1サブステップの移動 ≤ 半径×0.1 を保つ)。
+- 強さの上限: PLAY 100%(既定。POWERバーをドラッグして5%刻み・5〜200%で変えられる。ゲージ・ストローク中は不可)/ JUMP 150% / BREAK 200%(固定。`CueType.DEFAULT_POWER_LIMIT`)。上限の値は `UIController._power_limits` が持つ(保存はしない)。
+  - ゲージは上限によらず常に 0〜200% を同じ動きで往復する。撃つ強さは上限で頭打ち(ゲージを止めたときに UI で `minf`)。バーは上限より上を暗い斜線、ゲージが上限を超えた分を暗い色で示す。
+  - POWERバーの目盛りは非線形(`PowerControl.SCALE_EXPONENT` 0.515: 位置 = (値/200%)^0.515)。値が高いほど間隔が狭く、100% はバーの7割の位置。
+- BREAK: 全体に1.3倍、強さ180%以上でさらに上乗せ(200%で1.25倍 → 初速1300px/s)。JUMP は仮(初速0.85倍、撞点による回転1.15倍。物理は2Dなのでジャンプはしない)。数値は暫定。
+- 切り替え: POWER モジュールの CUE ボタン(押すたびに順送り)/ 1・2・3 キー。ゲージ・ストローク中は不可。
+- 自動の切り替え: ラックを組んだとき(起動時・R キー)は BREAK を選んだ状態にし、ブレイクの球が止まったら(最初の `shot_evaluated`)PLAY に戻す(`ui_controller.gd` の `_prepare_break` / `_return_to_play_cue`)。
+- 見た目: 色は `CueRenderer.KIND_COLORS`(PLAY = 元のデザイン(黒に青緑)、BREAK = 黒にところどころ金の装飾、JUMP = 銀を基調に黒と青。3Dも同じ色。ワイヤーフレームは PLAY 水色 / BREAK 金 / JUMP 銀青)。大きさは `CueType.LENGTH_SCALE` / `THICKNESS_SCALE`(PLAY 細身、BREAK 太く少し長い、JUMP 短い)。3Dは種類を変えるたびにキューの形を作り直す。支点(ブリッジ)の位置も種類ごとの長さで計算する。
+- 持ち替えのアニメーション: キューを少し引いて戻し(`CUE_SWAP_DURATION` / `CUE_SWAP_PULL`)、半分の時点で見た目が替わる。
+- 最高速が上がったので `MAX_SUBSTEPS` を24に(BREAK 200% の1300px/sでも足りる)(1サブステップの移動 ≤ 半径×0.1 を保つ)。
 
 ## ヘッドレス検証(tests/)
 - `tests/physics_soak.gd`: ランダム300ショットで、すり抜け・NaN・停止しない・静止時の重なりを検出する。
@@ -103,6 +108,11 @@
   - トラックパッド2本指(パンジェスチャー)・ホイールの回転の向きと量は実機未確認。逆なら符号・感度定数を調整する。
 - SPINモジュールの矢印ボタンで撞点の X・Y を 0.1 ずつ増減(2D・3Dとも)。
 - ショット後の自動俯瞰: 手球を撞いた瞬間(`GameManager.shot_started`)から、ボールが止まって打てる状態に戻るまで、打つ直前の視点の向きのまま高く引いて台全体を映す。SETTINGS でオン/オフ(既定オン)。Shift の俯瞰(台の前から)が優先。
+
+## 切り替えのアニメーション
+- 切り替え系のボタン(ASSIST・MAP・VIEW・CUE・設定の ON/OFF)は、押すと一瞬大きく光って弾むように戻る(`scripts/ui/toggle_fx.gd`)。
+- 2D⇔3D の切り替えでは、新しく出た画面(3D画面 / 2Dの台)をフェードインする。マップ表示の ON/OFF もフェード(`map_overlay.gdshader` の `fade`)。
+- 3Dでショット中(ストローク開始〜全ボール停止)は、マップ表示をフェードアウトして隠す(`ViewModeController.set_map_suppressed`)。
 
 ## 設定画面・REFRAIN画面
 - 画面上部: 左上の歯車ボタン = SETTINGS、右上の REFRAIN ボタン = REFRAIN(中身は未実装、COMING SOON のみ)。

@@ -7,7 +7,7 @@ extends Node2D
 
 ## 構え状態における手球中心からキュー先端までの標準距離(px)。
 const REST_TIP_DISTANCE: float = TableGeometry.BALL_RADIUS + 4.0
-## 実寸に基づく太さ(px): 先端約12.4mm(約2.6px) → バットエンド約31mm(約6.5px)。
+## 実寸に基づく太さ(px。キューの種類ごとに CueType.thickness_scale を掛ける): 先端約12.4mm(約2.6px) → バットエンド約31mm(約6.5px)。
 const TIP_THICKNESS: float = 2.6
 const BUTT_THICKNESS: float = 6.5
 
@@ -35,23 +35,48 @@ const COLORS: Dictionary = {
 }
 
 ## キューの種類ごとに差し替える色(CueType.Kind -> 部位 -> 色)。書いていない部位は COLORS のまま。
-## BREAK: 赤橙のアクセントと白い硬い先端(フェノール)。JUMP(仮): 紫のアクセントと白い先端。
+## PLAY : 元のデザイン(黒に青緑の模様。差し替えなし)。
+## BREAK: 黒を基調に、ところどころ金の装飾(先端の金具・継ぎ目・握りの模様・バットの輪)。白い硬い先端。
+## JUMP : 銀を基調に黒と青(銀のシャフト、黒い握りに青の模様)。
 const KIND_COLORS: Dictionary = {
+	CueType.Kind.PLAY: {},
 	CueType.Kind.BREAK: {
-		"tip": Color("e8e4d8"),
-		"joint_ring": Color("f0c070"),
-		"grip_trim": Color("ff6a2e"),
-		"lattice_main": Color("e04a2a"),
-		"lattice_highlight": Color("ffb070"),
-		"lattice_dark": Color("7a1e10"),
+		"tip": Color("ece6d6"),
+		"ferrule": Color("d9b04a"),
+		"ferrule_highlight": Color("fff0b0"),
+		"ferrule_seam": Color("3a2a08"),
+		"shaft_base": Color("08080a"),
+		"shaft_gloss": Color("26262c"),
+		"shaft_sheen": Color("4a4a54"),
+		"joint_ring": Color("e8c25a"),
+		"joint_seam": Color("2a1e06"),
+		"forearm": Color("060608"),
+		"grip_base": Color("040405"),
+		"grip_trim": Color("f2cc5c"),
+		"lattice_main": Color("c89a2e"),
+		"lattice_highlight": Color("ffe58a"),
+		"lattice_dark": Color("4a3608"),
+		"butt_sleeve": Color("08080a"),
+		"butt_ring": Color("e8c25a"),
 	},
 	CueType.Kind.JUMP: {
-		"tip": Color("e8e4d8"),
-		"joint_ring": Color("d8d0f0"),
-		"grip_trim": Color("b06cff"),
-		"lattice_main": Color("9a4ef0"),
-		"lattice_highlight": Color("d8b0ff"),
-		"lattice_dark": Color("4a1e7a"),
+		"tip": Color("1c2a44"),
+		"ferrule": Color("e6ecf4"),
+		"ferrule_highlight": Color("ffffff"),
+		"shaft_base": Color("8a94a4"),
+		"shaft_gloss": Color("b8c2d0"),
+		"shaft_sheen": Color("eef3fa"),
+		"joint_ring": Color("2a6cff"),
+		"joint_seam": Color("10141c"),
+		"forearm": Color("9aa4b4"),
+		"grip_base": Color("0c0e14"),
+		"grip_trim": Color("dfe6f0"),
+		"lattice_main": Color("2f7bff"),
+		"lattice_highlight": Color("8ec0ff"),
+		"lattice_dark": Color("123a8a"),
+		"butt_sleeve": Color("a8b2c0"),
+		"butt_ring": Color("2a6cff"),
+		"bumper": Color("0c0e14"),
 	},
 }
 
@@ -82,7 +107,7 @@ var cue_kind: CueType.Kind = CueType.Kind.PLAY:
 		_colors = colors_for(value)
 		queue_redraw()
 
-var _colors: Dictionary = COLORS
+var _colors: Dictionary = colors_for(CueType.Kind.PLAY)
 
 var _drawn_angle: float = 0.0
 var _drawn_tip_distance: float = -1.0
@@ -139,7 +164,7 @@ func set_cue_state(
 		material = null
 
 	if _beam_layer != null:
-		_beam_layer.set_beam(dissolve_progress, tip_distance, TableGeometry.get_cue_length())
+		_beam_layer.set_beam(dissolve_progress, tip_distance, CueType.cue_length(cue_kind))
 
 	if (
 			not is_equal_approx(angle, _drawn_angle)
@@ -155,7 +180,7 @@ func set_cue_state(
 func _draw() -> void:
 	if not cue_visible:
 		return
-	var total_len: float = TableGeometry.get_cue_length()
+	var total_len: float = CueType.cue_length(cue_kind)
 	var lit_sign: float = -1.0 if cos(rotation) >= 0.0 else 1.0
 	if dissolve_progress <= 0.0:
 		_draw_shadow(total_len)
@@ -173,7 +198,7 @@ func _x_at(t: float, total_len: float) -> float:
 
 
 func _half_w_at(t: float) -> float:
-	return lerpf(TIP_THICKNESS * 0.5, BUTT_THICKNESS * 0.5, clampf(t, 0.0, 1.0))
+	return lerpf(TIP_THICKNESS * 0.5, BUTT_THICKNESS * 0.5, clampf(t, 0.0, 1.0)) * CueType.thickness_scale(cue_kind)
 
 
 func _draw_taper_band(

@@ -30,11 +30,11 @@ const CUE_ELEVATION_DEG: float = 3.0
 const CUE_FADE_START: float = 18.0
 const CUE_FADE_END: float = 55.0
 ## 構えている間(SHOOT を押す前)のキューのワイヤーフレーム表示。
-## ワイヤーフレームのキューの色(キューの種類ごと)。PLAY=水色、BREAK=橙、JUMP=紫。
+## ワイヤーフレームのキューの色(キューの種類ごと)。PLAY=水色、BREAK=金、JUMP=銀青。
 const CUE_WIRE_COLORS: Dictionary = {
 	CueType.Kind.PLAY: Color(0.3, 0.92, 1.0, 1.0),
-	CueType.Kind.BREAK: Color(1.0, 0.55, 0.25, 1.0),
-	CueType.Kind.JUMP: Color(0.75, 0.5, 1.0, 1.0),
+	CueType.Kind.BREAK: Color(1.0, 0.8, 0.3, 1.0),
+	CueType.Kind.JUMP: Color(0.75, 0.85, 1.0, 1.0),
 }
 ## ワイヤーフレームの縦の線の本数(周方向)。
 const CUE_WIRE_SIDES: int = 6
@@ -133,18 +133,12 @@ func set_cue_state(
 	_spin = spin
 
 
-## キューの種類(色が変わる。ワイヤーフレームの色も種類ごと)。
+## キューの種類(長さ・太さ・色が変わる。ワイヤーフレームの色も種類ごと)。形ごと作り直す。
 func set_cue_kind(kind: CueType.Kind) -> void:
 	if kind == _cue_kind:
 		return
 	_cue_kind = kind
-	var colors: Dictionary = CueRenderer.colors_for(kind)
-	for i in range(_cue_materials.size()):
-		var alpha: float = _cue_materials[i].albedo_color.a
-		var color: Color = colors[_cue_part_keys[i]]
-		color.a = alpha
-		_cue_materials[i].albedo_color = color
-	_cue_wire_material.albedo_color = CUE_WIRE_COLORS[kind]
+	_build_cue_meshes()
 
 
 ## 見下ろす角度を変える(↑↓キー)。
@@ -286,8 +280,20 @@ func _build_cue() -> void:
 	_cue_pivot.add_child(_cue_body)
 	_cue_solid = Node3D.new()
 	_cue_body.add_child(_cue_solid)
+	_build_cue_meshes()
+
+
+## キューの形(実体・ワイヤーフレーム)を今の種類(_cue_kind)の長さ・太さ・色で作り直す。
+func _build_cue_meshes() -> void:
+	for child in _cue_solid.get_children():
+		child.queue_free()
+	_cue_materials.clear()
+	_cue_part_keys.clear()
+	if _cue_wire != null:
+		_cue_wire.queue_free()
+		_cue_wire = null
 	_build_cue_wire()
-	var length: float = TableGeometry.get_cue_length()
+	var length: float = CueType.cue_length(_cue_kind)
 	var c: Dictionary = CueRenderer.colors_for(_cue_kind)
 	# [始まり, 終わり, 色の部位名]。色はキューの種類で差し替える(set_cue_kind)
 	var parts: Array = [
@@ -296,7 +302,7 @@ func _build_cue() -> void:
 		[CueRenderer.PART_FERRULE_END, CueRenderer.PART_SHAFT_END, "shaft_gloss"],
 		[CueRenderer.PART_SHAFT_END, CueRenderer.PART_JOINT_END, "joint_ring"],
 		[CueRenderer.PART_JOINT_END, CueRenderer.PART_FOREARM_END, "forearm"],
-		[CueRenderer.PART_FOREARM_END, CueRenderer.PART_GRIP_END, "lattice_dark"],
+		[CueRenderer.PART_FOREARM_END, CueRenderer.PART_GRIP_END, "lattice_main"],
 		[CueRenderer.PART_GRIP_END, CueRenderer.PART_SLEEVE_END, "butt_sleeve"],
 		[CueRenderer.PART_SLEEVE_END, 1.0, "bumper"],
 	]
@@ -329,7 +335,7 @@ func _build_cue() -> void:
 ## 構えている間のワイヤーフレームのキュー。部位の境目の輪と、先端からバットまでの縦の線。
 ## 線なので、キュー越しに手球と的球(厚み)が見える。
 func _build_cue_wire() -> void:
-	var length: float = TableGeometry.get_cue_length()
+	var length: float = CueType.cue_length(_cue_kind)
 	var rings: Array[float] = [
 		0.0, CueRenderer.PART_FERRULE_END, CueRenderer.PART_SHAFT_END, CueRenderer.PART_JOINT_END,
 		CueRenderer.PART_FOREARM_END, CueRenderer.PART_GRIP_END, CueRenderer.PART_SLEEVE_END, 1.0,
@@ -364,7 +370,8 @@ func _build_cue_wire() -> void:
 
 
 func _cue_half_width(t: float) -> float:
-	return lerpf(CueRenderer.TIP_THICKNESS * 0.5, CueRenderer.BUTT_THICKNESS * 0.5, clampf(t, 0.0, 1.0))
+	return (lerpf(CueRenderer.TIP_THICKNESS * 0.5, CueRenderer.BUTT_THICKNESS * 0.5, clampf(t, 0.0, 1.0))
+			* CueType.thickness_scale(_cue_kind))
 
 
 # --- 照準線・ゴーストボール --------------------------------------------------

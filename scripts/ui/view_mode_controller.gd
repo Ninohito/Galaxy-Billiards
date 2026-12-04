@@ -6,17 +6,25 @@ extends Node
 ##   補色・半透明にして3D画面の上に重ねる(shaders/map_overlay.gdshader)。2D表示に戻すと Table を元の場所へ戻す。
 ##   ノードをそのまま移すだけなので、ボール・照準線・キューなどもそのまま映る。
 ##   ボールも基本は補色・半透明。カーソルを合わせた球とその NEXT の球だけ、MapBallHighlight が通常の色で上に重ねる。
-## マップ表示は AIM モジュールの MAP ボタンでオン/オフできる。
+## マップ表示は AIM モジュールの MAP ボタンでオン/オフできる。3Dでショット中(UIが set_map_suppressed)は隠す。
+## マップの表示/非表示はフェードで切り替える。2D⇔3D の切り替えでは、新しく出た画面をフェードインする。
 ## 物理・ルールには関与しない。
 
 signal mode_changed(is_3d: bool)
 
 ## 2D表示のときの台の位置(main.tscn の Table と同じ)。マップ表示も同じ位置・大きさで重ねる。
 const TABLE_POSITION_2D: Vector2 = Vector2(96.0, 24.0)
+## マップのフェードの速さ(1/秒)と、2D⇔3D 切り替え時のフェードインの時間(秒)。
+const MAP_FADE_RATE: float = 10.0
+const VIEW_FADE_DURATION: float = 0.25
 
 var is_3d: bool = false
 ## 3D表示中に2Dの台を重ねて表示するか。
 var map_visible: bool = true
+## ショット中などで、マップを一時的に隠しているか。
+var map_suppressed: bool = false
+var _map_alpha: float = 0.0
+var _view_tween: Tween = null
 
 @onready var _table: Node2D = $"../Table"
 @onready var _container: SubViewportContainer = $"../View3D"
@@ -47,7 +55,20 @@ func set_3d(value: bool) -> void:
 		return
 	is_3d = value
 	_apply()
+	_fade_in(_container if is_3d else _table)
 	mode_changed.emit(is_3d)
+
+
+## 切り替えで新しく主画面に出たもの(3D画面 / 2Dの台)をフェードインする。
+func _fade_in(item: CanvasItem) -> void:
+	if _view_tween != null and _view_tween.is_valid():
+		_view_tween.kill()
+	_container.modulate.a = 1.0
+	_table.modulate.a = 1.0
+	item.modulate.a = 0.0
+	_view_tween = create_tween()
+	_view_tween.tween_property(item, "modulate:a", 1.0, VIEW_FADE_DURATION) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func set_map_visible(value: bool) -> void:
@@ -55,15 +76,34 @@ func set_map_visible(value: bool) -> void:
 	_apply()
 
 
+## マップを一時的に隠す(3Dのショット中)。戻すときはフェードで出る。
+func set_map_suppressed(value: bool) -> void:
+	map_suppressed = value
+
+
+func _process(delta: float) -> void:
+	var target: float = 1.0 if is_3d and map_visible and not map_suppressed else 0.0
+	if is_equal_approx(_map_alpha, target):
+		return
+	_map_alpha = move_toward(_map_alpha, target, MAP_FADE_RATE * delta)
+	_apply_map_alpha()
+
+
+func _apply_map_alpha() -> void:
+	var shown: bool = _map_alpha > 0.001
+	_map_overlay.visible = shown
+	_map_viewport.render_target_update_mode = (
+			SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED)
+	(_map_overlay.material as ShaderMaterial).set_shader_parameter("fade", _map_alpha)
+	_map_highlight.visible = shown
+	_map_highlight.modulate.a = _map_alpha
+
+
 func _apply() -> void:
 	_container.visible = is_3d
 	_viewport.render_target_update_mode = (
 			SubViewport.UPDATE_ALWAYS if is_3d else SubViewport.UPDATE_DISABLED)
 	_view.set_active(is_3d)
-	var show_map: bool = is_3d and map_visible
-	_map_overlay.visible = show_map
-	_map_viewport.render_target_update_mode = (
-			SubViewport.UPDATE_ALWAYS if show_map else SubViewport.UPDATE_DISABLED)
 	if is_3d:
 		_move_table(_map_viewport)
 	elif _table.get_parent() != _container.get_parent():
@@ -72,7 +112,9 @@ func _apply() -> void:
 		_table.get_parent().move_child(_table, _container.get_index() + 1)
 	_table.position = TABLE_POSITION_2D
 	_table.scale = Vector2.ONE
-	_map_highlight.visible = show_map
+	if not is_3d:
+		_map_alpha = 0.0
+	_apply_map_alpha()
 
 
 func _move_table(parent: Node) -> void:

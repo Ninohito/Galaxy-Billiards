@@ -13,6 +13,9 @@ extends CanvasLayer
 ##            ゲージ中は照準を固定する。
 ##   CUE    : POWER モジュールの CUE ボタン(または 1/2/3 キー)でキューを PLAY / BREAK / JUMP(仮)に切り替える。
 ##            BREAK は初速が高く、180%以上でさらに強くなる(CueType)。ゲージ・ストローク中は変えられない。
+##            強さの上限: PLAY 100%(POWERバーをドラッグして10%刻みで変えられる)、JUMP 150%、BREAK 200%。
+##            ゲージは常に 0〜200% を動き、上限を超えた分は暗く表示され、撃つ強さは上限で頭打ちになる。
+##            ラックを組んだとき(ブレイク)は BREAK キューを選んだ状態にし、ブレイクの球が止まったら自動で PLAY に戻す。
 ##   R キー : ボールを初期配置に戻す(簡易リセット。正式なリセットは Milestone 5)。
 ##   TAB / VIEWボタン : 主画面を 2D(俯瞰)と 3D(プレイヤー目線)で入れ替える(ViewModeController)。
 ##
@@ -66,6 +69,9 @@ const CUE_SHIFT_SENSITIVITY: float = 0.004
 const CUE_PIVOT_SENSITIVITY: float = 0.00016
 ## 支点(ブリッジ)の位置: キュー先端からキュー全長のこの割合だけ手前。0.5 = キューの中央。
 const PIVOT_POSITION_RATIO: float = 0.5
+## キューを持ち替えるアニメーション: 全体の時間(秒)と、引いて戻す距離(px)。半分の時点で見た目が新しいキューになる。
+const CUE_SWAP_DURATION: float = 0.36
+const CUE_SWAP_PULL: float = 40.0
 
 var aim_direction: Vector2 = Vector2.RIGHT
 var aim_locked: bool = false
@@ -78,6 +84,19 @@ var spin_y: float = 0.0
 var power: float = 0.0
 ## 使うキュー。
 var cue_kind: CueType.Kind = CueType.Kind.PLAY
+## キューごとの強さの上限(PLAY はプレイヤーが変えられる)。
+var _power_limits: Dictionary = {
+	CueType.Kind.PLAY: CueType.default_power_limit(CueType.Kind.PLAY),
+	CueType.Kind.BREAK: CueType.default_power_limit(CueType.Kind.BREAK),
+	CueType.Kind.JUMP: CueType.default_power_limit(CueType.Kind.JUMP),
+}
+## キュー持ち替えアニメーションの経過時間(負なら動いていない)と、表示中のキュー。
+## 次のショットがブレイク(ラックを組んでから最初のショット)か。
+var _is_break_shot: bool = false
+## ブレイクが終わり、PLAYキューへ戻すのを待っているか(ストロークの演出が終わってから替える)。
+var _return_to_play_cue: bool = false
+var _cue_swap_time: float = -1.0
+var _shown_cue_kind: CueType.Kind = CueType.Kind.PLAY
 
 var _power_known: bool = false
 var _locked_before_charge: bool = false
@@ -138,6 +157,7 @@ func _ready() -> void:
 	_game.shot_started.connect(_clear_foul_banner)
 	_game.shot_started.connect(_on_shot_started)
 	_game.balls_reset.connect(_clear_foul_banner)
+	_game.balls_reset.connect(_on_balls_reset)
 	_view_button.pressed.connect(_view_mode.toggle)
 	_view_mode.mode_changed.connect(_on_view_mode_changed)
 	_map_button.toggled.connect(_on_map_toggled)
@@ -148,10 +168,13 @@ func _ready() -> void:
 	_setup_aim_styles()
 	_setup_spin_buttons()
 	GameSettings.ensure_loaded()
+	# 最初のラックは GameManager の _ready で組まれる(ここより先)ので、ブレイクの準備をここでも行う
+	_prepare_break(false)
 	_settings_button.icon = PixelIcons.gear()
 	_settings_button.pressed.connect(_open_panel.bind(_settings_panel))
 	_refrain_button.pressed.connect(_open_panel.bind(_refrain_panel))
 	_cue_button.pressed.connect(func() -> void: set_cue_kind(CueType.next(cue_kind)))
+	_power_control.limit_dragged.connect(_on_power_limit_dragged)
 
 
 func _process(delta: float) -> void:
@@ -164,6 +187,10 @@ func _process(delta: float) -> void:
 			# 3Dでは照準は常に固定扱い(マウスに追従させない)
 			aim_locked = _view_mode.is_3d
 	_game.set_cue_animating(_stroke.is_active())
+	_advance_cue_swap(delta)
+	if _return_to_play_cue and _can_change_cue():
+		_return_to_play_cue = false
+		set_cue_kind(CueType.Kind.PLAY)
 
 	var can_shoot: bool = _game.can_shoot()
 	if _gauge.running and not can_shoot:
@@ -180,6 +207,8 @@ func _process(delta: float) -> void:
 		_auto_overview = false
 	var shift_overview: bool = Input.is_key_pressed(KEY_SHIFT)
 	_view3d.set_overview(_view_mode.is_3d and (shift_overview or _auto_overview), shift_overview)
+	# 3Dでショット中(ストローク〜ボールが止まるまで)は、2Dのマップ表示を隠す
+	_view_mode.set_map_suppressed(_stroke.is_active() or _physics.is_any_moving())
 	_update_cue_visual(can_shoot)
 	_spin_control.input_enabled = not _stroke.is_active()
 	for button in _spin_buttons:
@@ -372,7 +401,7 @@ func _pivot_cue_vertical(angle: float) -> void:
 	if not _can_handle_cue() or is_zero_approx(angle):
 		return
 	var max_offset: float = TableGeometry.BALL_RADIUS * ShotData.MAX_TIP_OFFSET_RATIO
-	var pivot_distance: float = TableGeometry.get_cue_length() * PIVOT_POSITION_RATIO
+	var pivot_distance: float = CueType.cue_length(cue_kind) * PIVOT_POSITION_RATIO
 	# 手元が下がる(+)と、支点の反対側の先端は同じだけ上がる
 	_spin_control.set_spin(spin_x, spin_y + pivot_distance * angle / max_offset)
 
@@ -381,7 +410,7 @@ func _pivot_cue_vertical(angle: float) -> void:
 ## 座標は手球の中心が原点、現在の照準方向を +X とする。
 func _pivot_offset(angle: float, offset: float, r: float) -> float:
 	var tip: Vector2 = Vector2(-sqrt(maxf(r * r - offset * offset, 0.0)), offset)
-	var pivot_distance: float = TableGeometry.get_cue_length() * PIVOT_POSITION_RATIO
+	var pivot_distance: float = CueType.cue_length(cue_kind) * PIVOT_POSITION_RATIO
 	var bridge: Vector2 = tip - Vector2.RIGHT * pivot_distance
 	var new_dir: Vector2 = Vector2.RIGHT.rotated(angle)
 	var new_right: Vector2 = Vector2(-new_dir.y, new_dir.x)
@@ -399,7 +428,7 @@ func build_shot_data() -> ShotData:
 	data.aim_direction = aim_direction
 	data.spin_x = spin_x
 	data.spin_y = spin_y
-	data.power = _gauge.value if _gauge.running else power
+	data.power = minf(_gauge.value if _gauge.running else power, power_limit())
 	data.cue_kind = cue_kind
 	return data
 
@@ -408,9 +437,48 @@ func build_shot_data() -> ShotData:
 func set_cue_kind(kind: CueType.Kind) -> void:
 	if not _can_change_cue():
 		return
-	cue_kind = kind
+	if kind != cue_kind:
+		cue_kind = kind
+		_cue_swap_time = 0.0  # 引いて戻すアニメーション。見た目は半分の時点で替わる
+	ToggleFx.play(_cue_button)
+
+
+## キュー持ち替えアニメーションを進める。半分の時点で表示を新しいキューに替える。
+func _advance_cue_swap(delta: float) -> void:
+	if _cue_swap_time < 0.0:
+		return
+	_cue_swap_time += delta
+	if _cue_swap_time >= CUE_SWAP_DURATION * 0.5 or _gauge.running or _stroke.is_active():
+		_apply_cue_visual(cue_kind)
+	if _cue_swap_time >= CUE_SWAP_DURATION or _gauge.running or _stroke.is_active():
+		_cue_swap_time = -1.0
+
+
+func _apply_cue_visual(kind: CueType.Kind) -> void:
+	if kind == _shown_cue_kind:
+		return
+	_shown_cue_kind = kind
 	_cue.cue_kind = kind
 	_view3d.set_cue_kind(kind)
+
+
+## 構えたキューを持ち替えのために引く距離(px)。0 → CUE_SWAP_PULL → 0。
+func _cue_swap_offset() -> float:
+	if _cue_swap_time < 0.0:
+		return 0.0
+	return CUE_SWAP_PULL * sin(PI * clampf(_cue_swap_time / CUE_SWAP_DURATION, 0.0, 1.0))
+
+
+## 今のキューの強さの上限。
+func power_limit() -> float:
+	return float(_power_limits[cue_kind])
+
+
+## POWERバーのドラッグで上限が変わったとき(PLAYキューのみ)。
+func _on_power_limit_dragged(value: float) -> void:
+	if not CueType.is_power_limit_adjustable(cue_kind):
+		return
+	_power_limits[cue_kind] = value
 
 
 func _can_change_cue() -> bool:
@@ -425,6 +493,7 @@ func _on_shoot_pressed() -> void:
 
 func _on_assist_toggled(pressed: bool) -> void:
 	assist_enabled = pressed
+	ToggleFx.play(_assist_button)
 
 
 func _on_spin_changed(x: float, y: float) -> void:
@@ -432,7 +501,27 @@ func _on_spin_changed(x: float, y: float) -> void:
 	spin_y = y
 
 
+## ラックを組み直したとき(R キーなど): ブレイクの準備。
+func _on_balls_reset() -> void:
+	_prepare_break(true)
+
+
+## ブレイクキューを選んだ状態にする。animate = false なら持ち替えの演出なしで即座に替える(起動時)。
+func _prepare_break(animate: bool) -> void:
+	_is_break_shot = true
+	_return_to_play_cue = false
+	if animate:
+		set_cue_kind(CueType.Kind.BREAK)
+	else:
+		cue_kind = CueType.Kind.BREAK
+		_apply_cue_visual(CueType.Kind.BREAK)
+
+
 func _on_shot_evaluated(fouls: Array[NineBallRules.FoulReason]) -> void:
+	# ブレイクの球が止まった: 2回目のショットの準備として PLAY キューへ戻す
+	if _is_break_shot:
+		_is_break_shot = false
+		_return_to_play_cue = true
 	var msg: String = NineBallRules.format_foul_message(fouls)
 	if msg.is_empty():
 		_clear_foul_banner()
@@ -470,6 +559,7 @@ func _on_view_mode_changed(is_3d: bool) -> void:
 	if not _stroke.is_active():
 		aim_locked = true
 	_view_button.text = "TAB: 2D VIEW" if is_3d else "TAB: 3D VIEW"
+	ToggleFx.play(_view_button)
 	_map_button.visible = is_3d
 
 
@@ -506,7 +596,7 @@ func _start_charge() -> void:
 
 ## ゲージを止め、確定した強さでストロークアニメーションを開始する(発射はインパクト時)。
 func _stop_and_fire() -> void:
-	power = _gauge.stop()
+	power = minf(_gauge.stop(), power_limit())  # 上限を超えた分は入らない
 	_power_known = true
 	_clear_foul_banner()
 	var cue_ball: BallState = _physics.get_ball(0)
@@ -553,10 +643,10 @@ func _update_cue_visual(can_shoot: bool) -> void:
 		return
 	# 3Dでは打てる間は常にキューを構える。2D(ミニマップ含む)は照準を固定したときだけ表示する。
 	# 3Dのキューは、構えている間はワイヤーフレーム、SHOOT を押した後(ゲージ中)は通常の表示
-	_view3d.set_cue_state(
-			true, cue_ball.position, aim_direction, CueRenderer.REST_TIP_DISTANCE, 0.0, spin, _gauge.running)
+	var rest_tip: float = CueRenderer.REST_TIP_DISTANCE + _cue_swap_offset()
+	_view3d.set_cue_state(true, cue_ball.position, aim_direction, rest_tip, 0.0, spin, _gauge.running)
 	if aim_locked:
-		_cue.set_cue_state(true, cue_ball.position, aim_direction, CueRenderer.REST_TIP_DISTANCE)
+		_cue.set_cue_state(true, cue_ball.position, aim_direction, rest_tip)
 	else:
 		_cue.set_cue_state(false, Vector2.ZERO, aim_direction)
 
@@ -608,9 +698,13 @@ func _refresh_labels() -> void:
 	_cue_button.text = "%s CUE" % CueType.display_name(cue_kind)
 	_spin_value_label.text = "X %s\nY %s" % [ShotPreview.signed(spin_x), ShotPreview.signed(spin_y)]
 
-	var shown_power: float = _gauge.value if _gauge.running else power
-	_power_control.value = shown_power
+	var limit: float = power_limit()
+	_power_control.value = _gauge.value if _gauge.running else minf(power, limit)
+	_power_control.limit = limit
 	_power_control.charging = _gauge.running
+	_power_control.adjustable = (
+			CueType.is_power_limit_adjustable(cue_kind) and not _gauge.running and not _stroke.is_active())
+	var shown_power: float = minf(_gauge.value if _gauge.running else power, limit)
 	var power_text: String = "--"
 	if _gauge.running or _power_known:
 		power_text = "%d%%" % roundi(shown_power * 100.0)
@@ -620,7 +714,9 @@ func _refresh_labels() -> void:
 	elif _gauge.running:
 		_power_hint_label.text = "CLICK: STOP & FIRE  ESC: CANCEL"
 	else:
-		_power_hint_label.text = "SHOOT: START GAUGE"
+		_power_hint_label.text = (
+				"SHOOT  /  DRAG: LIMIT %d%%" % roundi(limit * 100.0)
+				if CueType.is_power_limit_adjustable(cue_kind) else "SHOOT: START GAUGE")
 	_preview.show_shot(build_shot_data(), power_text)
 
 
@@ -644,6 +740,7 @@ func _update_aim_style() -> void:
 
 func _on_map_toggled(pressed: bool) -> void:
 	_view_mode.set_map_visible(pressed)
+	ToggleFx.play(_map_button)
 
 
 ## SPIN の矢印ボタン(X-, X+, Y-, Y+)。矢印はドット絵のアイコンを作って付ける。
