@@ -101,7 +101,7 @@ func _substep(sub_dt: float) -> void:
 			BallRotation.roll(state, state.spin * sub_dt)
 	# 2. ボール同士の衝突(同一サブステップ内の複数接触を安定順序で処理・通知する)
 	_resolve_ball_collisions()
-	# 3. ポケット判定(クッションより先に行う。口の線を十分に越えたボールは落ちる)
+	# 3. ポケット判定(クッションより先に行う。口の線を十分に越えたボール、または口の上で遅くなったボールは落ちる)
 	for state in balls:
 		if not state.is_pocketed:
 			_check_pocket(state)
@@ -114,6 +114,10 @@ func _substep(sub_dt: float) -> void:
 	for state in balls:
 		if not state.is_pocketed:
 			FrictionModel.apply(state, sub_dt)
+	# 6. 縁で遅くなった(止まった)ボールも落とす(止まると次の刻みが来ないので、摩擦の後にも見る)
+	for state in balls:
+		if not state.is_pocketed:
+			_check_pocket(state)
 
 
 func _resolve_ball_collisions() -> void:
@@ -194,8 +198,9 @@ func _compare_contacts(x: Dictionary, y: Dictionary) -> bool:
 
 
 func _check_pocket(state: BallState) -> void:
+	var speed: float = state.velocity.length()
 	for pocket in _pockets:
-		if pocket.is_dropped(state.position):
+		if pocket.should_drop(state.position, speed):
 			state.is_pocketed = true
 			state.velocity = Vector2.ZERO
 			state.spin = Vector2.ZERO

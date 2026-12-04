@@ -57,6 +57,8 @@ const DIGITS: Dictionary = {
 var _state: BallState = null
 ## 最後に描いたときの向き。変化したときだけ再描画する。
 var _drawn_orientation: Basis = Basis.IDENTITY
+## ポケットに落ちる動き(PocketDrop)。
+var _drop: PocketDrop.Tracker = PocketDrop.Tracker.new()
 
 
 ## 物理状態を関連付ける。以降、毎フレーム位置・向き・表示/非表示を追従する。
@@ -67,17 +69,24 @@ func bind_state(state: BallState) -> void:
 	queue_redraw()
 
 
-func _process(_delta: float) -> void:
-	_sync_from_state()
+func _process(delta: float) -> void:
+	_sync_from_state(delta)
 
 
-func _sync_from_state() -> void:
+func _sync_from_state(delta: float = 0.0) -> void:
 	if _state == null:
 		return
-	visible = not _state.is_pocketed
-	position = _state.position.round()
-	if not _state.orientation.is_equal_approx(_drawn_orientation):
-		_drawn_orientation = _state.orientation
+	# 落ちる途中は穴の奥へ寄りながら小さく暗くなる(PocketDrop)
+	var drop: Dictionary = _drop.update(_state, delta)
+	visible = drop["visible"]
+	position = (drop["position"] as Vector2).round()
+	var sink: float = drop["sink"]
+	scale = Vector2.ONE * lerpf(1.0, PocketDrop.SINK_SCALE_2D, sink)
+	var brightness: float = lerpf(1.0, PocketDrop.SINK_BRIGHTNESS_2D, sink)
+	modulate = Color(brightness, brightness, brightness, 1.0)
+	var orientation: Basis = drop["orientation"]
+	if not orientation.is_equal_approx(_drawn_orientation):
+		_drawn_orientation = orientation
 		queue_redraw()
 
 

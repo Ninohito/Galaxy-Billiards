@@ -61,6 +61,8 @@ var _camera: CameraRig3D = null
 var _bound: Array[BallState] = []
 var _ball_nodes: Array[MeshInstance3D] = []
 var _shadow_nodes: Array[MeshInstance3D] = []
+## ボールごとのポケットに落ちる動き(PocketDrop)。_bound と同じ並び。
+var _drop_trackers: Array[PocketDrop.Tracker] = []
 var _cue_pivot: Node3D = null
 var _cue_body: Node3D = null
 var _cue_materials: Array[StandardMaterial3D] = []
@@ -295,9 +297,15 @@ func project_ball(state: BallState) -> Variant:
 
 
 func _process(delta: float) -> void:
-	if not _active or _physics == null:
+	if _physics == null:
 		return
-	_sync_balls()
+	if not _active:
+		# 2D表示中も落ちる動きの状態だけは追う(3Dへ戻したときに古い落下を出さない)
+		if _same_balls(_physics.balls):
+			for i in range(_bound.size()):
+				_drop_trackers[i].update(_bound[i], delta)
+		return
+	_sync_balls(delta)
 	var cue: BallState = _physics.get_ball(0)
 	# ボールが動いている間はカメラの中心を止め、止まったら新しい手球の真後ろへ回り込む
 	var moving: bool = _physics.is_any_moving()
@@ -411,7 +419,7 @@ func _update_in_hand_marks(cue: BallState, moving: bool, delta: float) -> void:
 
 # --- ボール ---------------------------------------------------------------
 
-func _sync_balls() -> void:
+func _sync_balls(delta: float = 0.0) -> void:
 	if _physics == null:
 		return
 	if not _same_balls(_physics.balls):
@@ -421,14 +429,18 @@ func _sync_balls() -> void:
 		var state: BallState = _bound[i]
 		var ball: MeshInstance3D = _ball_nodes[i]
 		var shadow: MeshInstance3D = _shadow_nodes[i]
-		ball.visible = not state.is_pocketed
-		shadow.visible = ball.visible
+		# 落ちる途中は穴の奥へ寄りながらクロスの下(ポケットの穴)へ沈む(PocketDrop)
+		var drop: Dictionary = _drop_trackers[i].update(state, delta)
+		var sink: float = drop["sink"]
+		var pos: Vector2 = drop["position"]
+		ball.visible = drop["visible"]
+		shadow.visible = ball.visible and sink <= 0.0
 		if not ball.visible:
 			continue
 		ball.transform = Transform3D(
-				View3DMapping.orientation_to_3d(state.orientation),
-				View3DMapping.to_3d(state.position, r))
-		shadow.position = View3DMapping.to_3d(state.position + Vector2(1.0, 2.0), 0.05)
+				View3DMapping.orientation_to_3d(drop["orientation"]),
+				View3DMapping.to_3d(pos, lerpf(r, -PIT_DEPTH + r * 0.5, sink)))
+		shadow.position = View3DMapping.to_3d(pos + Vector2(1.0, 2.0), 0.05)
 	_update_ball_fade()
 
 
@@ -465,6 +477,9 @@ func _rebuild_balls(balls: Array[BallState]) -> void:
 	_ball_nodes.clear()
 	_shadow_nodes.clear()
 	_bound.assign(balls)
+	_drop_trackers.clear()
+	for i in range(balls.size()):
+		_drop_trackers.append(PocketDrop.Tracker.new())
 	var r: float = TableGeometry.BALL_RADIUS
 	var sphere: SphereMesh = SphereMesh.new()
 	sphere.radius = r

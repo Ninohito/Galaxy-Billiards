@@ -1,0 +1,67 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/refrain_apply_dialog.gd" id="1_script"]
+
+[node name="RefrainApplyDialog" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 0
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+color = Color(0.02, 0.01, 0.06, 0.6)
+
+[node name="Window" type="Panel" parent="."]
+layout_mode = 0
+offset_left = 190.0
+offset_top = 120.0
+offset_right = 450.0
+offset_bottom = 214.0
+
+[node name="Title" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 4.0
+offset_right = 252.0
+offset_bottom = 20.0
+theme_override_font_sizes/font_size = 12
+text = "APPLY THIS SHOT?"
+vertical_alignment = 1
+
+[node name="Message" type="Label" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 24.0
+offset_right = 252.0
+offset_bottom = 66.0
+theme_override_font_sizes/font_size = 8
+text = "THE RESULT ON THE TABLE BECOMES THE GAME.
+REFRAIN ENDS."
+vertical_alignment = 1
+
+[node name="ApplyButton" type="Button" parent="Window"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 72.0
+offset_right = 124.0
+offset_bottom = 86.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+text = "APPLY"
+
+[node name="CloseButton" type="Button" parent="Window"]
+layout_mode = 0
+offset_left = 136.0
+offset_top = 72.0
+offset_right = 252.0
+offset_bottom = 86.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 8
+text = "CANCEL"

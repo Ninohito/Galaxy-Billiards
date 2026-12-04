@@ -181,6 +181,7 @@ var _stroke: CueStrokeAnimator = CueStrokeAnimator.new()
 @onready var _refrain_panel: RefrainPanel = $RefrainPanel
 @onready var _refrain: RefrainManager = $"../RefrainManager"
 @onready var _refrain_toolbar: RefrainToolbar = $RefrainToolbar
+@onready var _refrain_apply_dialog: RefrainApplyDialog = $RefrainApplyDialog
 
 
 func _ready() -> void:
@@ -214,8 +215,11 @@ func _ready() -> void:
 	_refrain_panel.shot_selected.connect(_on_refrain_shot_selected)
 	_refrain_panel.exit_requested.connect(_on_refrain_exit_requested)
 	_refrain.mode_changed.connect(_on_refrain_mode_changed)
-	_refrain_toolbar.retry_pressed.connect(_retry)
+	_refrain_toolbar.back_pressed.connect(_timeline_back)
+	_refrain_toolbar.forward_pressed.connect(_timeline_forward)
 	_refrain_toolbar.replay_pressed.connect(_replay)
+	_refrain_toolbar.apply_pressed.connect(_confirm_apply_refrain)
+	_refrain_apply_dialog.confirmed.connect(_apply_refrain)
 	_refrain_toolbar.trails_toggled.connect(_refrain.set_trails_visible)
 
 
@@ -231,6 +235,10 @@ func _process(delta: float) -> void:
 	_game.set_cue_animating(_stroke.is_active())
 	_update_cue_ball_hold()
 	_update_refrain_attention(delta)
+	if _refrain.mode_active:
+		_refrain_toolbar.set_status(_refrain.position, _refrain.timeline.size(), _refrain.mode_index,
+				_refrain.replay_step, _refrain.attempts.size(), _refrain.can_back(), _refrain.can_forward(),
+				_refrain.can_apply() and not _stroke.is_active())
 	_advance_cue_swap(delta)
 	if _return_to_play_cue and _can_change_cue():
 		_return_to_play_cue = false
@@ -385,6 +393,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var key: InputEventKey = event as InputEventKey
 	if key != null and key.pressed:
+		# REFRAIN 中の ←→ はタイムライン(キュー操作モード中も。視点は右ドラッグで動かせる)。押しっぱなしでは進まない
+		if _refrain.mode_active and (key.keycode == KEY_LEFT or key.keycode == KEY_RIGHT):
+			if not key.echo:
+				if key.keycode == KEY_LEFT:
+					_timeline_back()
+				else:
+					_timeline_forward()
+			return
 		if _view_mode.is_3d and mouse_aiming and _is_arrow_key(key.keycode):
 			_look_with_key(key.keycode)  # 押しっぱなしで連続
 			return
@@ -396,9 +412,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _holding_cue and key.keycode == KEY_ESCAPE:
 			_set_holding_cue(false)
 		elif key.keycode == KEY_BACKSPACE:
-			# REFRAIN モード中は RETRY、本番では REFRAIN メニューを開く
+			# REFRAIN モード中はタイムラインを戻す(Shift で進める)、本番では REFRAIN メニューを開く
 			if _refrain.mode_active:
-				_retry()
+				if key.shift_pressed:
+					_timeline_forward()
+				else:
+					_timeline_back()
 			else:
 				_open_panel(_refrain_panel)
 		elif _view_mode.is_3d and key.keycode == KEY_C:
@@ -640,12 +659,23 @@ func _handle_cue_ball_click(screen_pos: Vector2) -> bool:
 	if _holding_cue:
 		_set_holding_cue(false)
 		return true
+	# REPLAY のスクラッチで落ちたままの手球: 台をクリックすると戻す(そのまま動かせる状態)
+	if _game.cue_respawn_pending and not _physics.is_any_moving() and _is_cursor_on_table(screen_pos):
+		_game.respawn_pending_cue_ball()
+		return true
 	if not _game.ball_in_hand or not _game.can_shoot() or _stroke.is_active() or _gauge.running:
 		return false
 	if not _is_cursor_on_cue_ball(screen_pos):
 		return false
 	_set_holding_cue(true)
 	return true
+
+
+func _is_cursor_on_table(screen_pos: Vector2) -> bool:
+	if _view_mode.is_3d:
+		return _view3d.is_on_table(screen_pos)
+	var local: Vector2 = _balls_layer.get_global_transform().affine_inverse() * screen_pos
+	return Rect2(Vector2.ZERO, TableGeometry.PLAYFIELD_SIZE).grow(TableGeometry.BALL_RADIUS * 2.0).has_point(local)
 
 
 func _is_cursor_on_cue_ball(screen_pos: Vector2) -> bool:
@@ -777,27 +807,58 @@ func _enter_refrain(index: int) -> void:
 	}
 	if not _refrain.enter(index, live_ui):
 		return
-	_set_up_refrain_attempt()
+	_sync_to_timeline(false)
 
 
-## RETRY(モード中): 練習しているショットを打つ前の盤面・照準・撞点・キューに戻す。ショット中でも戻せる。
-func _retry() -> void:
+## 左矢印(モード中): タイムラインを1つ前の盤面へ戻す(打つ前の照準・撞点・キューになる)。ショット中でも、そのショットの前に戻せる。
+func _timeline_back() -> void:
 	if not _refrain.mode_active:
 		return
 	_stop_for_refrain()
-	if _refrain.retry():
-		_set_up_refrain_attempt()
+	if _refrain.back():
+		_sync_to_timeline(false)
 
 
-## REPLAY(モード中): 盤面を戻して、元のショットをストロークの演出からもう一度打つ。
+## 右矢印(モード中): 戻したショットを1つ先へ進め、結果の盤面へすぐ切り替える。
+func _timeline_forward() -> void:
+	if not _refrain.mode_active or not _refrain.can_forward():
+		return
+	_stop_for_refrain()
+	if _refrain.forward():
+		_sync_to_timeline(true)
+
+
+## タイムラインの今の盤面に UI をそろえる。照準・撞点・キューは、この盤面から打つショットがあればそれ、無ければこの盤面になったショット。
+## moved_forward: 右矢印で進んだ(この盤面になったショットのファウルを表示する)。
+func _sync_to_timeline(moved_forward: bool) -> void:
+	var info: Dictionary = _refrain.node_info()
+	var next: Dictionary = info["next"]
+	var prev: Dictionary = info["prev"]
+	_set_up_refrain_attempt(next if not next.is_empty() else prev)
+	if next.is_empty():
+		_is_break_shot = false
+		# ブレイクの後の盤面なら、次は PLAY キュー
+		_return_to_play_cue = not prev.is_empty() and bool((prev["snapshot"] as Dictionary).get("break_pending", false))
+	if moved_forward and not prev.is_empty():
+		var fouls: Array[NineBallRules.FoulReason] = []
+		fouls.assign(prev["fouls"])
+		var msg: String = NineBallRules.format_foul_message(fouls)
+		if not msg.is_empty():
+			_foul_label.text = msg
+			_foul_panel.visible = true
+
+
+## REPLAY(モード中): 押すたびに1つ前のショットへ遡り(1回目は直前に打ったショット、最後は元のショット)、
+## その盤面に戻して、そのショットをストロークの演出からもう一度打つ。
 func _replay() -> void:
 	if not _refrain.mode_active:
 		return
 	_stop_for_refrain()
-	var data: ShotData = _refrain.start_replay()
-	if data == null:
+	var shot: Dictionary = _refrain.start_replay()
+	if shot.is_empty():
 		return
-	_set_up_refrain_attempt()
+	var data: ShotData = shot["data"]
+	_set_up_refrain_attempt(shot)
 	var cue_ball: BallState = _physics.get_ball(0)
 	if cue_ball == null or cue_ball.is_pocketed:
 		return
@@ -807,16 +868,41 @@ func _replay() -> void:
 	_game.set_cue_animating(true)
 
 
-## 練習しているショットを打つ前の状態(照準・撞点・キュー・ブレイクかどうか)にそろえる。
-func _set_up_refrain_attempt() -> void:
-	var data: ShotData = _refrain.base_shot_data()
-	if data != null:
-		_apply_shot_data(data)
-	_is_break_shot = _refrain.last_shot_was_break()
+## ショット shot(RefrainManager.timeline の項目)を打つ前の状態(照準・撞点・キュー・ブレイクかどうか)にそろえる。
+func _set_up_refrain_attempt(shot: Dictionary) -> void:
+	if shot.is_empty():
+		return
+	_apply_shot_data(shot["data"])
+	_is_break_shot = bool((shot["snapshot"] as Dictionary).get("break_pending", false))
 	_return_to_play_cue = false
 	aim_locked = true
 	_power_known = false
 	_clear_foul_banner()
+	_view3d.reset_camera_orbit()
+
+
+## APPLY ボタン: 確認の画面を出す(モード中に打ったショットの結果があるときだけ)。
+func _confirm_apply_refrain() -> void:
+	if not _refrain.can_apply() or _stroke.is_active():
+		return
+	var note: String = "THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS."
+	var discarded: int = _refrain.discarded_live_shots()
+	if discarded > 0:
+		note += "\n%d LATER SHOT%s IN THE GAME %s DISCARDED." % [
+				discarded, "" if discarded == 1 else "S", "IS" if discarded == 1 else "ARE"]
+	_refrain_apply_dialog.set_message(note)
+	_open_panel(_refrain_apply_dialog)
+
+
+## APPLY(確認後): モード中に打ったショットの結果を本番に反映し、モードを抜ける。
+## 照準・撞点・キュー・ファウルの表示は今のまま(そのショットの後の状態)で続ける。
+func _apply_refrain() -> void:
+	_stop_for_refrain()
+	if _refrain.apply().is_empty():
+		return
+	_is_break_shot = false
+	aim_locked = true
+	_power_known = false
 	_view3d.reset_camera_orbit()
 
 
@@ -848,13 +934,13 @@ func _on_refrain_mode_changed(active: bool) -> void:
 	RefrainStyle.apply_button(_refrain_button, active)
 	_refrain_toolbar.visible = active
 	if active:
-		_refrain_toolbar.sync(_refrain.mode_index, _refrain.trails_visible)
+		_refrain_toolbar.sync(_refrain.trails_visible)
 	ToggleFx.play(_refrain_button)
 
 
 ## SETTINGS / REFRAIN 画面を開く。操作中のキュー・ゲージは解除する(開いている間はゲームが止まる)。
 func _open_panel(panel: ModalPanel) -> void:
-	if _settings_panel.is_open() or _refrain_panel.is_open():
+	if _settings_panel.is_open() or _refrain_panel.is_open() or _refrain_apply_dialog.is_open():
 		return
 	_set_holding_cue(false)
 	_end_mouse_aim()

@@ -5,8 +5,8 @@ extends RefCounted
 const ICON_COLOR: Color = Color(1.0, 0.92, 0.3, 1.0)
 
 
-## dir の向きの小さな三角形(5x5)。
-static func arrow(dir: Vector2i) -> ImageTexture:
+## dir の向きの小さな三角形(5x5)。color: 色(既定は黄色)。
+static func arrow(dir: Vector2i, color: Color = ICON_COLOR) -> ImageTexture:
 	var img: Image = Image.create(5, 5, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
 	for k in range(3):
@@ -22,7 +22,7 @@ static func arrow(dir: Vector2i) -> ImageTexture:
 				p = Vector2i(2 + j, along)
 			else:
 				p = Vector2i(2 + j, 4 - along)
-			img.set_pixelv(p, ICON_COLOR)
+			img.set_pixelv(p, color)
 	return ImageTexture.create_from_image(img)
 
 

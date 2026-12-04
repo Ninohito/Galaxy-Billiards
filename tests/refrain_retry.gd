@@ -5,7 +5,12 @@ extends SceneTree
 ##  - モード中に同じショットを打つと元と同じ結果になる(物理が決定的)。モード中のショットは履歴に入らない
 ##  - RETRY で打つ前に戻り、打ち直した軌跡が前回の軌跡になる。REPLAY で元のショットと同じ結果になる
 ##  - ショット中の RETRY、軌跡の表示のオン/オフ、モード中は R が効かないこと
-##  - EXIT で本番の盤面と UI の状態に戻る。R で履歴が消える
+##  - EXIT で本番の盤面と UI の状態に戻る
+##  - タイムライン(ボタンと ←→ キー): 左矢印で本番の古いショットの前まで遡れ、右矢印で戻したショットの結果へすぐ進む
+##  - 表示する軌跡は常に直前のショット(打った直後から)
+##  - REPLAY は押すたびに遡る(直前のショット → … → 元のショット)。表示する軌跡もそのショットのもの。最大 MAX_ATTEMPTS
+##  - REPLAY でスクラッチしたら手球は落ちたまま待ち、台のクリックで戻る(動かせる状態)
+##  - APPLY でモード中のショットの結果が本番になり、履歴が置き換わる。R で履歴が消える
 ## 実行: <Godot> --headless --path . -s res://tests/refrain_retry.gd
 
 var _problems: int = 0
@@ -42,6 +47,14 @@ func _wait_evaluated() -> void:
 	var before: int = _evaluated
 	var frames: int = 0
 	while _evaluated == before and frames < 4000:
+		await process_frame
+		frames += 1
+
+
+## REPLAY のストロークの演出(打った後の表示・消える演出)が終わるまで待つ。
+func _wait_stroke(ui: UIController) -> void:
+	var frames: int = 0
+	while ui._stroke.is_active() and frames < 1000:
 		await process_frame
 		frames += 1
 
@@ -112,7 +125,7 @@ func _run() -> void:
 	_check(_same(after_break, _positions(phys), 0.001), "same shot in REFRAIN gives the original result")
 	_check(refrain.history.size() == 2 and refrain.live_shot_count == 2, "REFRAIN shots do not touch history")
 
-	ui._retry()
+	ui._timeline_back()
 	await process_frame
 	_check(_same(start, _positions(phys), 0.0001) and gm.can_shoot(), "RETRY restores the layout")
 	_check(gm.ball_in_hand and gm.ball_in_hand_behind_head_string, "break ball-in-hand restored")
@@ -122,13 +135,13 @@ func _run() -> void:
 	await _wait_evaluated()
 	_check(_same(after_break, _positions(phys), 0.001), "REPLAY gives the original result")
 
-	ui._retry()
+	ui._timeline_back()
 	await process_frame
 	sc.fire(brk)
 	for i in range(20):
 		await process_frame
 	_check(phys.is_any_moving(), "balls moving before mid-shot RETRY")
-	ui._retry()
+	ui._timeline_back()
 	await process_frame
 	_check(_same(start, _positions(phys), 0.0001) and not phys.is_any_moving(), "mid-shot RETRY restores and stops")
 
@@ -145,6 +158,127 @@ func _run() -> void:
 	_check(not refrain.mode_active and _same(live, _positions(phys), 0.0001), "EXIT returns to the live layout")
 	_check(ui.cue_kind == live_cue, "EXIT restores the live cue")
 	_check(refrain.shown_trails().is_empty() and not ui._refrain_toolbar.visible, "no trails / toolbar after EXIT")
+
+	# --- タイムライン(左右の矢印) ---
+	ui._enter_refrain(1)
+	await process_frame
+	_check(_same(after_break, _positions(phys), 0.0001) and refrain.mode_index == 1, "enter on shot -1")
+	ui._timeline_back()
+	await process_frame
+	_check(_same(start, _positions(phys), 0.0001) and refrain.mode_index == 2, "back goes before the older game shot")
+	_check(ui.cue_kind == CueType.Kind.BREAK and ui.aim_direction.is_equal_approx(brk.aim_direction), "back sets the cue of that shot")
+	_check(not refrain.can_back(), "cannot go back before the first shot")
+	_key(KEY_RIGHT)
+	await process_frame
+	_check(_same(after_break, _positions(phys), 0.0001) and refrain.mode_index == 1, "right key jumps to the result")
+	_key(KEY_LEFT)
+	await process_frame
+	_check(_same(start, _positions(phys), 0.0001), "left key goes back")
+	_key(KEY_RIGHT)
+	await process_frame
+	ui._timeline_forward()
+	await process_frame
+	_check(_same(live, _positions(phys), 0.0001) and not refrain.can_forward(), "forward to the latest game shot")
+	ui._exit_refrain()
+	await process_frame
+
+	# --- REPLAY で遡る ---
+	ui._enter_refrain(2)
+	await process_frame
+	var soft: ShotData = ShotData.new()
+	soft.aim_direction = brk.aim_direction
+	soft.spin_x = brk.spin_x
+	soft.spin_y = brk.spin_y
+	soft.power = 1.0
+	soft.cue_kind = CueType.Kind.PLAY
+	sc.fire(soft)
+	await _wait_evaluated()
+	var after_soft: Dictionary = _positions(phys)
+	var soft_trails: Dictionary = refrain.attempts[0]["trails"]
+	_check(is_same(refrain.shown_trails(), soft_trails), "trails switch to the shot just taken")
+	ui._timeline_back()
+	await process_frame
+	_check(_same(start, _positions(phys), 0.0001) and is_same(refrain.shown_trails(), soft_trails), "back keeps that shot's trails")
+	ui._timeline_forward()
+	await process_frame
+	_check(_same(after_soft, _positions(phys), 0.0001) and refrain.can_apply(), "forward restores the practice result")
+	_check(refrain.attempts.size() == 2 and refrain.can_apply(), "practice shot recorded, APPLY available")
+	ui._timeline_back()
+	await process_frame
+	_check(not refrain.can_apply(), "no APPLY after RETRY")
+	ui._replay()
+	_check(refrain.replay_step == 1 and refrain.shown_trails() == soft_trails, "1st REPLAY shows the last shot's trails")
+	_check(is_equal_approx(ui.power, 1.0) and ui.cue_kind == CueType.Kind.PLAY, "1st REPLAY uses the last shot")
+	await _wait_evaluated()
+	_check(_same(after_soft, _positions(phys), 0.001), "1st REPLAY repeats the last shot")
+	ui._replay()
+	await _wait_evaluated()
+	_check(refrain.replay_step == 2 and _same(after_break, _positions(phys), 0.001), "2nd REPLAY goes back to the original shot")
+	ui._replay()
+	_check(refrain.replay_step == 2, "REPLAY stops at the original shot")
+	await _wait_evaluated()
+	for i in range(RefrainManager.MAX_ATTEMPTS + 2):
+		ui._timeline_back()
+		sc.fire(soft)
+		await _wait_evaluated()
+	_check(refrain.attempts.size() == RefrainManager.MAX_ATTEMPTS and refrain.replay_step == 0, "attempts capped, new shot resets REPLAY")
+	_check(refrain.attempts[refrain.attempts.size() - 1]["data"] == brk, "original shot kept as the oldest")
+
+	# --- REPLAY のスクラッチは手球を戻さず待つ。台のクリックで戻す ---
+	ui._timeline_back()
+	await process_frame
+	var cue0: BallState = phys.get_ball(0)
+	var corner: PocketShape = null
+	for pocket in RailGeometry.build_pockets():
+		if corner == null or pocket.mouth_center.distance_to(cue0.position) < corner.mouth_center.distance_to(cue0.position):
+			corner = pocket
+	var into: ShotData = ShotData.new()
+	into.aim_direction = (corner.mouth_center + corner.outward * 8.0 - cue0.position).normalized()
+	into.power = 0.6
+	sc.fire(into)
+	await _wait_evaluated()
+	_check(not phys.get_ball(0).is_pocketed and not gm.cue_respawn_pending, "normal practice scratch respawns at once")
+	ui._timeline_back()
+	await process_frame
+	ui._replay()
+	await _wait_evaluated()
+	await _wait_stroke(ui)
+	await process_frame
+	_check(phys.get_ball(0).is_pocketed and gm.cue_respawn_pending and not gm.can_shoot(), "REPLAY scratch waits with the cue ball down")
+	(main.get_node("ViewModeController") as ViewModeController).set_3d(false)
+	await process_frame
+	var balls_layer: Node2D = main.get_node("Table/Balls")
+	var on_table: Vector2 = balls_layer.get_global_transform() * (TableGeometry.PLAYFIELD_SIZE * 0.5)
+	_check(ui._handle_cue_ball_click(on_table), "table click handled")
+	_check(not phys.get_ball(0).is_pocketed and gm.ball_in_hand and gm.can_shoot(), "click brings the cue ball back in hand")
+
+	# --- APPLY(REPLAY でスクラッチして手球が落ちたままの結果を反映する) ---
+	ui._timeline_back()
+	await process_frame
+	sc.fire(into)
+	await _wait_evaluated()
+	ui._timeline_back()
+	await process_frame
+	ui._replay()
+	await _wait_evaluated()
+	await _wait_stroke(ui)
+	await process_frame
+	_check(gm.cue_respawn_pending, "REPLAY scratch again before APPLY")
+	var applied: Dictionary = _positions(phys)
+	var history_before: int = refrain.history.size()
+	ui._confirm_apply_refrain()
+	_check(ui._refrain_apply_dialog.is_open(), "APPLY asks for confirmation")
+	ui._refrain_apply_dialog.close()
+	_check(refrain.mode_active, "cancel keeps REFRAIN")
+	ui._apply_refrain()
+	await process_frame
+	_check(not refrain.mode_active and not ui._refrain_toolbar.visible, "APPLY ends REFRAIN")
+	_check(not phys.get_ball(0).is_pocketed and gm.ball_in_hand, "APPLY after REPLAY scratch puts the cue ball back in hand")
+	var moved: Dictionary = _positions(phys)
+	applied[0] = moved[0]
+	_check(_same(applied, moved, 0.0001), "APPLY keeps the practice result as the game")
+	_check(refrain.history.size() == history_before - 1 and refrain.history[0]["data"] == into
+			and refrain.live_shot_count == 1, "APPLY replaces shot -2 and newer in history")
 
 	gm.setup_balls()
 	await process_frame

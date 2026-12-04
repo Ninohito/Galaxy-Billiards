@@ -28,6 +28,11 @@ const BALL_SCENE: PackedScene = preload("res://scenes/ball.tscn")
 const RACK_LAYOUT: Array = [[1], [2, 3], [4, 9, 5], [6, 7], [8]]
 ## ボール同士が重ならないための隙間(px)。
 const RACK_GAP: float = 0.5
+## ラックの不揃い: 的球それぞれを、この距離(px)以内でランダムにずらす(実際のラックも完全には揃わない)。
+## 完全に揃っていると、まっすぐのブレイクで散り方が左右対称になって不自然なため。
+## RACK_GAP の半分以下なら球どうしは重ならない。物理・ショットには乱数を入れない(REFRAIN の REPLAY が同じ結果になるように)。
+## ずれは打つ直前の状態(capture_snapshot)に含まれるので、REFRAIN でも同じラックが再現される。暫定値。
+const RACK_JITTER: float = 0.25
 ## スクラッチ復帰時に他の球から離す余白(px)。
 const RESPAWN_CLEARANCE: float = 1.0
 
@@ -41,6 +46,10 @@ var ball_in_hand_behind_head_string: bool = false
 var cue_ball_held: bool = false
 ## ラックを組んでから、まだブレイクを打っていないか。
 var _break_pending: bool = false
+## 次のショットでスクラッチしても手球をすぐ戻さない(REFRAIN の REPLAY 用。結果が出ると false に戻る)。
+var defer_scratch_respawn: bool = false
+## スクラッチした手球を戻すのを待っている(respawn_pending_cue_ball で戻す。ファウルなので戻すと動かせる状態)。
+var cue_respawn_pending: bool = false
 
 @onready var _balls_layer: Node2D = $"../Table/Balls"
 @onready var _physics: BilliardPhysicsWorld = $"../PhysicsWorld"
@@ -60,7 +69,11 @@ func _process(_delta: float) -> void:
 		game_state = State.AIMING
 		var fouls: Array[NineBallRules.FoulReason] = _rules.finish_shot()
 		if NineBallRules.FoulReason.SCRATCH in fouls:
-			_respawn_cue_ball()
+			if defer_scratch_respawn:
+				cue_respawn_pending = true
+			else:
+				_respawn_cue_ball()
+		defer_scratch_respawn = false
 		if not fouls.is_empty():
 			start_ball_in_hand(false)
 		shot_evaluated.emit(fouls)
@@ -97,7 +110,14 @@ func setup_balls() -> void:
 	balls_reset.emit()
 
 
-func _create_initial_layout() -> Array[BallState]:
+## 初期配置を作る。jitter: 的球をランダムにずらす最大距離(px。0 なら完全に揃ったラック)。
+## seed_value: 乱数の種(-1 なら毎回ちがう。テストで同じラックを作るときに指定する)。
+func _create_initial_layout(jitter: float = RACK_JITTER, seed_value: int = -1) -> Array[BallState]:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	if seed_value >= 0:
+		rng.seed = seed_value
+	else:
+		rng.randomize()
 	var states: Array[BallState] = []
 	var spacing: float = TableGeometry.BALL_RADIUS * 2.0 + RACK_GAP
 	var column_step: float = spacing * sqrt(3.0) / 2.0
@@ -110,6 +130,9 @@ func _create_initial_layout() -> Array[BallState]:
 		for row in range(count):
 			var offset_y: float = (float(row) - float(count - 1) * 0.5) * spacing
 			var pos: Vector2 = Vector2(foot.x + column_step * float(col), foot.y + offset_y)
+			if jitter > 0.0:
+				# 円の中で一様に(中心に偏らないよう半径は平方根で)
+				pos += Vector2.from_angle(rng.randf() * TAU) * jitter * sqrt(rng.randf())
 			states.append(BallState.new(column[row], pos))
 	return states
 
@@ -189,6 +212,7 @@ func capture_snapshot() -> Dictionary:
 		"ball_in_hand": ball_in_hand,
 		"behind_head_string": ball_in_hand_behind_head_string,
 		"break_pending": _break_pending,
+		"respawn_pending": cue_respawn_pending,
 	}
 
 
@@ -209,6 +233,8 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 	ball_in_hand_behind_head_string = snapshot["behind_head_string"]
 	cue_ball_held = false
 	_break_pending = snapshot["break_pending"]
+	defer_scratch_respawn = false
+	cue_respawn_pending = bool(snapshot.get("respawn_pending", false))
 	snapshot_restored.emit()
 
 
@@ -228,6 +254,15 @@ func _on_balls_collided(ball_a_id: int, ball_b_id: int) -> void:
 
 func _on_ball_pocketed(ball_id: int) -> void:
 	_rules.on_ball_pocketed(ball_id)
+
+
+## 待っていたスクラッチの手球を戻す(cue_respawn_pending のときだけ)。戻したら true。
+func respawn_pending_cue_ball() -> bool:
+	if not cue_respawn_pending:
+		return false
+	cue_respawn_pending = false
+	_respawn_cue_ball()
+	return true
 
 
 ## スクラッチ後の簡易練習復帰: ヘッドスポットまたはその近傍の空き位置に手球を戻す。

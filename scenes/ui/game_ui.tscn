@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/ui_controller.gd" id="1_ui"]
 [ext_resource type="PackedScene" path="res://scenes/ui/spin_control.tscn" id="2_spin"]
@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_panel.tscn" id="5_settings"]
 [ext_resource type="PackedScene" path="res://scenes/ui/refrain_panel.tscn" id="6_refrain"]
 [ext_resource type="PackedScene" path="res://scenes/ui/refrain_toolbar.tscn" id="7_refrain_toolbar"]
+[ext_resource type="PackedScene" path="res://scenes/ui/refrain_apply_dialog.tscn" id="8_refrain_apply"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_module"]
 bg_color = Color(0.055, 0.29, 0.15, 1)
@@ -535,3 +536,5 @@ text = "SHOOT"
 [node name="RefrainToolbar" parent="." instance=ExtResource("7_refrain_toolbar")]
 
 [node name="RefrainPanel" parent="." instance=ExtResource("6_refrain")]
+
+[node name="RefrainApplyDialog" parent="." instance=ExtResource("8_refrain_apply")]

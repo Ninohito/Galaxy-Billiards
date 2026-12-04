@@ -6,7 +6,7 @@ extends RefCounted
 ##          さらに上乗せされる(200% で BREAK_BOOST_AT_MAX 倍)。
 ##   JUMP : ジャンプ用(仮)。物理は2Dのままなのでジャンプはしない。今は初速が少し低く、回転が少しかかりやすい
 ##          (撞点による回転が JUMP_SPIN_SCALE 倍)。
-## 強さの上限もキューごとに違う: PLAY 100%(既定値。プレイヤーがPOWERバーのドラッグで10%刻みに変えられる)、
+## 強さの上限もキューごとに違う: PLAY 125%(既定値。プレイヤーがPOWERバーのドラッグで10%刻みに変えられる)、
 ## JUMP 150%、BREAK 200%(固定)。ゲージ自体は常に 0〜200% を動き、上限を超えた分は撃つ強さに入らない。
 ## 見た目の大きさ(長さ・太さの倍率)も種類ごとに少し変える: PLAY は細身、BREAK は太く少し長い、JUMP は短い。
 ## 数値はすべて暫定値。
@@ -19,7 +19,7 @@ const BREAK_BOOST_AT_MAX: float = 1.25
 const JUMP_SPEED_SCALE: float = 0.85
 const JUMP_SPIN_SCALE: float = 1.15
 ## 強さの上限の既定値(1.0 = 100%)。
-const DEFAULT_POWER_LIMIT: Dictionary = {Kind.PLAY: 1.0, Kind.BREAK: 2.0, Kind.JUMP: 1.5}
+const DEFAULT_POWER_LIMIT: Dictionary = {Kind.PLAY: 1.25, Kind.BREAK: 2.0, Kind.JUMP: 1.5}
 
 const ORDER: Array[Kind] = [Kind.PLAY, Kind.BREAK, Kind.JUMP]
 

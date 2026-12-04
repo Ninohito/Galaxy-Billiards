@@ -22,9 +22,9 @@ const JAW_RADIUS: float = 2.0
 ## ジョーの面の長さ(ポケットの奥へ向かう)。
 const JAW_LENGTH: float = 14.0
 ## コーナー: 角からナックルの頂点までの、クッション面に沿った距離。口の広さは約1.9球分。
-const CORNER_MOUTH_OFFSET: float = 16.5
+const CORNER_MOUTH_OFFSET: float = 12.75
 ## サイド: ポケット中心からナックルの頂点までの、クッション面に沿った距離(口の半幅)。口の広さは約2.3球分。
-const SIDE_MOUTH_HALF: float = 14.0
+const SIDE_MOUTH_HALF: float = 10.8
 ## クッション面とジョーの面がなす内角(ラジアン)。142° と 103°。
 const CORNER_JAW_INTERIOR_ANGLE: float = 2.4784
 const SIDE_JAW_INTERIOR_ANGLE: float = 1.7977
@@ -32,6 +32,9 @@ const SIDE_JAW_INTERIOR_ANGLE: float = 1.7977
 ## ボール中心が口の線(ナックルの頂点どうしを結ぶ線)を、この距離だけ越えると落ちる。
 ## 大きいほど、ジョーに当たって跳ね返される余地(ガタつき)が増える。暫定値。
 const POCKET_DROP_DEPTH: float = 5.0
+## 口の縁(リップ): ボール中心が口の線を越えていて、速さがこれ以下なら落ちる(重心が穴の上に出たら重さで落ちる)。
+## 速いボールは POCKET_DROP_DEPTH まで入らないと落ちないので、ジョーで跳ね返される余地は残る。暫定値(px/s)。
+const POCKET_LIP_FALL_SPEED: float = 80.0
 ## 穴の奥の丸みの膨らみ(描画用)。
 const POCKET_BACK_BULGE: float = 3.0
 
