@@ -13,14 +13,14 @@ extends CanvasLayer
 ##            ゲージ中は照準を固定する。
 ##   CUE    : POWER モジュールの CUE ボタン(または 1/2/3 キー)でキューを PLAY / BREAK / JUMP(仮)に切り替える。
 ##            BREAK は初速が高く、180%以上でさらに強くなる(CueType)。ゲージ・ストローク中は変えられない。
-##            強さの上限: PLAY 100%(POWERバーをドラッグして10%刻みで変えられる)、JUMP 150%、BREAK 200%。
+##            強さの上限: PLAY 125%(既定。POWERバーをドラッグして5%刻みで変えられる)、JUMP 150%、BREAK 200%。
 ##            ゲージは常に 0〜200% を動き、上限を超えた分は暗く表示され、撃つ強さは上限で頭打ちになる。
 ##            ラックを組んだとき(ブレイク)は BREAK キューを選んだ状態にし、ブレイクの球が止まったら自動で PLAY に戻す。
 ##   手球を動かす: 手球の周りに黄緑のリングが出ている間(ブレイク・ファウルの後・SETTINGS の MOVE CUE BALL)、
 ##            手球をクリックすると持ち上がってカーソルに付いてくる。もう一度クリック(または Esc)で置く(2D・3Dとも)。
 ##            置ける位置かどうかは GameManager が判定する(ブレイクはヘッドストリングより手前だけ)。持っている間は打てない。
 ##   REFRAIN : REFRAIN ボタン(本番では Backspace でも)でメニュー。1〜3つ前のショットを選ぶと REFRAIN モード(練習場)。
-##            モード中は REFRAIN の UI が青くなり、ボタンの下に RETRY(Backspace)・REPLAY・TRAIL などが出る。
+##            モード中は REFRAIN の UI が青くなり、ボタンの下にタイムラインの左右の矢印(←→ / Backspace)・REPLAY・APPLY・TRAIL などが出る。
 ##            EXIT REFRAIN で本番の盤面と UI の状態に戻る。モード中は R(ラックの組み直し)は効かない。
 ##            本番の2回目のショットの後、REFRAIN をまだ開いていなければ REFRAIN ボタンが弱く明滅する。
 ##   R キー : ボールを初期配置に戻す(簡易リセット。正式なリセットは Milestone 5)。
@@ -30,6 +30,7 @@ extends CanvasLayer
 ##   視点モード(既定):
 ##     中ボタンドラッグ / トラックパッド2本指 : 手球を中心に視点を回す(左右=回り込み、上下=視点の高さ)。
 ##     ホイール : 視点の高さ(左右スクロールは回り込み)。↑↓ : 視点の高さ。C : キューの真後ろに戻す。
+##   拡大・縮小(どちらのモードでも): トラックパッドのピンチ / Ctrl(Cmd)+ホイール / + - キー。俯瞰には効かない。
 ##     台の上をクリック : キュー操作モードへ(AIMモジュールがオレンジ色になり、CUE と表示)。台の外のクリックでは入らない。
 ##     カーソルを合わせた的球には番号タグと NEXT を表示する(BallHover / BallTagOverlay3D、不透明度80%)。
 ##   キュー操作モード(マウスは画面に固定、カーソルは消える。感度は以前の半分):
@@ -342,6 +343,12 @@ func _input_3d(event: InputEvent) -> bool:
 			return true
 		return false
 
+	var magnify: InputEventMagnifyGesture = event as InputEventMagnifyGesture
+	if magnify != null:
+		# トラックパッドのピンチ: 広げると拡大
+		_view3d.zoom_camera_by(magnify.factor)
+		return true
+
 	var pan: InputEventPanGesture = event as InputEventPanGesture
 	if pan != null:
 		var pan_fine: float = FINE_FACTOR if pan.alt_pressed else 1.0
@@ -420,6 +427,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_timeline_back()
 			else:
 				_open_panel(_refrain_panel)
+		elif _view_mode.is_3d and key.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]:
+			# + / - : 拡大・縮小
+			_view3d.zoom_camera(-1.0 if key.keycode in [KEY_MINUS, KEY_KP_SUBTRACT] else 1.0)
 		elif _view_mode.is_3d and key.keycode == KEY_C:
 			_view3d.reset_camera_orbit()
 		elif key.keycode == KEY_R and not _refrain.mode_active:  # REFRAIN 中は本番を守るため無効
@@ -456,7 +466,10 @@ func _unhandled_press_3d(mouse: InputEventMouseButton) -> void:
 			_looking = mouse_aiming
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			var wheel_dir: float = -1.0 if mouse.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
-			if mouse_aiming and not Input.is_key_pressed(KEY_SHIFT):
+			if mouse.ctrl_pressed or mouse.meta_pressed:
+				# Ctrl(Cmd)+ホイール: 拡大・縮小(上へ回すと拡大)
+				_view3d.zoom_camera(-wheel_dir * factor)
+			elif mouse_aiming and not Input.is_key_pressed(KEY_SHIFT):
 				_fine_adjust_aim(wheel_dir)
 			else:
 				# ホイールを上へ回すと視点が高くなる

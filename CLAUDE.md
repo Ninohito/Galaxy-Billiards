@@ -113,6 +113,7 @@
 - 3Dの操作(`ui_controller.gd` 先頭のコメントと定数):
   - 視点モード(既定): 中ボタンドラッグ / トラックパッド2本指で手球中心に視点を回す(左右=回り込み、上下=高さ 3〜85°)、ホイール・↑↓で高さ、Cでキューの真後ろへ。ショット後にボールが止まると真後ろへ戻る(高さは保つ)。
   - 台の上(レール・球を含む。`TableView3D.is_on_table`)をクリックでキュー操作モード(台の外のクリックでは入らない)(マウス固定・感度は以前の半分。AIMモジュールがオレンジになり「CUE」表示)。移動: 左右=手球中心にキューを回す、上下=先端の上下(撞点Y。感度は `CUE_TIP_Y_SENSITIVITY` 0.0016/px でドラッグの0.4倍)。左ドラッグ=キューの平行移動=撞点を上下左右に。中ボタンドラッグ / 2本指=キュー中央をブリッジ(支点)とした回転(手元を右へ→先端は左へ、手元を上へ→先端は下へ。撞点の限界で止まる)。ホイール=0.5度微調整、クリック / Esc=視点モードへ。
+  - 拡大・縮小(ユーザー指示): トラックパッドのピンチ / Ctrl(Cmd)+ホイール / + - キー(視点モード・キュー操作モードとも)。カメラの距離に倍率 `CameraRig3D.zoom`(0.5〜2.5、1段階1.15倍)を掛ける。通常・キュー操作モード・手球を動かしている間に効き、俯瞰(Shift・ショット後の自動俯瞰)は台全体を映すため効かない。保存はしない。ピンチの向きと量は実機未確認。
   - Shift を押している間は俯瞰(台の前=2D画面の下側から台全体)。俯瞰中の中ボタンドラッグ / 2本指 / ホイールは台の周りを回る(キュー操作モード中でも)。
   - 細かい操作は Alt(Option)で1/4(Shift は俯瞰に使うため変更)。
   - クリックとドラッグは、押している間の移動量 `CLICK_SLOP`(4px)で区別する(離したときに判定)。
@@ -165,3 +166,15 @@
 - 表示: 2D = `scripts/rendering/refrain_trail_renderer.gd`(Table の一番下。手球は白、的球はその色の線、止まった位置に点線の輪、落ちた球は×。マップ表示の中では描かない)、3D = `TableView3D._rebuild_trails`。
 - メニュー: `scripts/ui/refrain_panel.gd` + `scenes/ui/refrain_panel.tscn`(1〜3つ前のショットのボタンと説明 "BREAK 200%  OK" など、モード中は EXIT REFRAIN)。
 - 今後: R2 = 何を変えたかの表示・軌跡を複数回分 / R3 = SLOW・STEP・MARKS / R4 = LAYOUT(配置の記録)。
+
+## Web版(GitHub Pages)(ユーザー指示)
+- 書き出し設定は `export_presets.cfg` の「Web」(出力 `build/web/index.html`。`build/` は git に入れない)。スレッドなし(`variant/thread_support=false`)なので、GitHub Pages のように COOP/COEP ヘッダーを付けられない場所でも動く。PWA はオフ(キャッシュで更新が遅れるのを避ける)。`tests/` と `documents/` は書き出さない。
+- 自動公開: `.github/workflows/pages.yml`。main に push すると、Linux の Godot(`GODOT_VERSION`、ローカルと合わせる)で書き出して GitHub Pages に公開する。Godot と書き出しテンプレート(Web 用だけ)はキャッシュする。テストは CI では流さない(テストは失敗しても終了コードが 0 のため)。
+  - 初回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にする。
+- Godot の用意は `.github/actions/setup-godot`(Linux の Godot と、指定したテンプレートだけを取り出してキャッシュ)。pages.yml と release.yml が共有する。
+- 古いバージョンを残す(ユーザー指示): `v*` のタグ(例 `git tag v0.1 && git push origin v0.1`)を push すると `.github/workflows/release.yml` が Web・macOS・Windows を書き出し、GitHub の Releases に `GalaxyBilliards-<タグ>-web/macos/windows.zip` を添付する。説明文は `.github/release/NOTES.md`、Web 版の zip にはローカルサーバーでの遊び方(`.github/release/PLAY_WEB_VERSION.txt`)を同梱する。Mac / Windows のアプリのバージョンはタグから入れる(CI の中だけ export_presets.cfg を書き換える)。
+  - 書き出し設定: 「macOS」(universal、Apple の署名なし・アドホック署名(built-in)、`build/macos/GalaxyBilliards.zip`)、「Windows」(x86_64、pck を exe に埋め込む、rcedit を使わない `modify_resources=false`、`build/windows/GalaxyBilliards.exe`)。Mac は初回に右クリック →「開く」、Windows は SmartScreen の警告が出る。
+  - ローカルでの確認: macOS(約60MB、universal x86_64+arm64、アドホック署名)と Windows(約110MB)を書き出せた。Mac 版は Apple M2 で起動してエラーなく終了した(画面の見た目は未確認)。Windows 版は起動未確認。テンプレートは CI と同じもの(macos.zip、windows_release_x86_64.exe だけ)で書き出せる。
+  - macOS(universal / arm64)の書き出しには `rendering/textures/vram_compression/import_etc2_astc=true` が必要(project.godot で有効化済み。ドット絵は VRAM 圧縮を使わないので見た目は変わらない)。
+- ローカルで書き出す: `<Godot> --headless --path . --export-release "Web" build/web/index.html`。確かめるときは `build/web` を HTTP で配信して開く(ファイルを直接開くと動かない)。
+- ブラウザでの確認(ローカル): 起動・ブレイク・ファウル後の手球・キューの自動切り替えが動き、コンソールにエラーなし。キュー操作モードのマウス固定(ポインタロック)・ピンチ・Cmd/Alt キーはブラウザ側の挙動に左右されるので未確認。

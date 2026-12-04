@@ -11,11 +11,16 @@ extends Camera3D
 ##         ゆっくりまっすぐの目線(キューの真後ろ、入ったときの高さ)へ戻る。アシストOFFなら通常と同じ見え方。
 ##   手球を動かしている間(set_placing): 少し引いて(PLACING_DISTANCE_SCALE)、上から(PLACING_PITCH_DEG 以上)見る。
 ##         中心は TableView3D が、持ち上げた位置から手球へ少しだけ寄せて渡す。
+## 拡大・縮小(zoom): 通常・キュー操作モード・手球を動かしている間の距離に掛ける(小さいほど近い)。俯瞰は台全体を映すため掛けない。
 ## 中心・向き・高さ・距離をそれぞれ滑らかに補間するので、見方の切り替えも回り込むように動く
 ## (向きは角度で補間するので、大きく回してもカメラが台の中央を突き抜けない)。
 
 ## 手球の中心からカメラまでの距離(px)。
 const DISTANCE: float = 90.0
+## 拡大・縮小の範囲(距離の倍率。小さいほど近い)と、1段階の倍率。
+const ZOOM_MIN: float = 0.5
+const ZOOM_MAX: float = 2.5
+const ZOOM_STEP: float = 1.15
 ## 見下ろす角度(度)。低いほど厚みが見やすく、高いほど全体が見える。
 const PITCH_MIN_DEG: float = 3.0
 const PITCH_MAX_DEG: float = 85.0
@@ -76,6 +81,8 @@ var _center: Vector3 = Vector3.ZERO
 var _yaw: float = 0.0
 var _pitch: float = deg_to_rad(DEFAULT_PITCH_DEG)
 var _distance: float = DISTANCE
+## 拡大・縮小の倍率(距離に掛ける。1.0 = 既定)。
+var zoom: float = 1.0
 var _ahead: float = LOOK_AHEAD_LOW
 var _has_focus: bool = false
 
@@ -154,6 +161,17 @@ func orbit(d_yaw: float, d_pitch: float) -> void:
 	pitch_deg = clampf(pitch_deg + rad_to_deg(d_pitch), PITCH_MIN_DEG, PITCH_MAX_DEG)
 
 
+## 距離の倍率を factor 倍にする(1 より小さいと近づく = 拡大)。ZOOM_MIN〜ZOOM_MAX に収める。
+func zoom_by(factor: float) -> void:
+	if factor > 0.0:
+		zoom = clampf(zoom * factor, ZOOM_MIN, ZOOM_MAX)
+
+
+## 拡大・縮小を steps 段階(+で拡大 = 近づく、-で縮小)。
+func zoom_steps(steps: float) -> void:
+	zoom_by(pow(ZOOM_STEP, -steps))
+
+
 ## 見下ろす角度を steps 段階だけ変える(+で高く、-で低く)。
 func adjust_pitch(steps: int) -> void:
 	orbit(0.0, deg_to_rad(PITCH_STEP_DEG * float(steps)))
@@ -221,7 +239,7 @@ func _goal_pitch() -> float:
 func _goal_distance() -> float:
 	if overview:
 		return OVERVIEW_DISTANCE
-	return DISTANCE * PLACING_DISTANCE_SCALE if _placing else DISTANCE
+	return (DISTANCE * PLACING_DISTANCE_SCALE if _placing else DISTANCE) * zoom
 
 
 func _goal_ahead() -> float:

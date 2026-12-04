@@ -1,0 +1,44 @@
+# Godot(Linux、ヘッドレスで使う)と、指定した書き出しテンプレートだけを用意する。キャッシュあり。
+# 使う側: uses: ./.github/actions/setup-godot  with: { version: "4.7.2", templates: "web_nothreads_release.zip" }
+# 用意したあとは ~/godot/godot で起動できる。
+name: Setup Godot
+description: Download Godot (Linux) and selected export templates, with cache
+inputs:
+  version:
+    description: Godot version (e.g. 4.7.2)
+    required: true
+  templates:
+    description: Space-separated export template file names to install
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Cache Godot and export templates
+      id: cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/godot
+          ~/.local/share/godot/export_templates/${{ inputs.version }}.stable
+        key: godot-${{ inputs.version }}-${{ hashFiles('.github/actions/setup-godot/action.yml') }}-${{ inputs.templates }}
+
+    - name: Download Godot and export templates
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.version }}
+        TEMPLATES: ${{ inputs.templates }}
+      run: |
+        set -euo pipefail
+        base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+        mkdir -p ~/godot
+        curl -fsSL -o /tmp/godot.zip "${base}/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+        unzip -q /tmp/godot.zip -d ~/godot
+        mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+        curl -fsSL -o /tmp/templates.tpz "${base}/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+        dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+        mkdir -p "$dest"
+        # 必要なテンプレートだけ取り出す(全部だと 1GB 以上ある)
+        unzip -q -j /tmp/templates.tpz "templates/version.txt" $(for t in $TEMPLATES; do echo "templates/$t"; done) -d "$dest"
+        rm -f /tmp/templates.tpz /tmp/godot.zip
+        ls -la "$dest"

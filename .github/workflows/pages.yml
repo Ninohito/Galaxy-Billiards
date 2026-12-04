@@ -1,0 +1,58 @@
+# main に push すると、Godot で Web 版を書き出して GitHub Pages に公開する。
+# 初回だけ、リポジトリの Settings → Pages → Build and deployment の Source を「GitHub Actions」にする。
+# Godot のバージョンを上げるときは GODOT_VERSION を変える(ローカルの Godot と合わせる)。
+name: Deploy web build to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 新しい push が来たら、古い公開は待たずに新しい方を優先する
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          templates: web_nothreads_release.zip
+
+      - name: Import project
+        run: ~/godot/godot --headless --path . --import
+
+      - name: Export web build
+        run: |
+          mkdir -p build/web
+          ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
+          test -f build/web/index.wasm && test -f build/web/index.pck
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

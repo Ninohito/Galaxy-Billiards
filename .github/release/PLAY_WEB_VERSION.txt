@@ -1,0 +1,10 @@
+Galaxy Billiards - Web version
+
+index.html cannot be opened by double-clicking (browsers block it).
+Serve this folder with a local web server, then open it in the browser:
+
+  1. Open a terminal in this folder.
+  2. Run:  python3 -m http.server 8000
+  3. Open: http://localhost:8000
+
+(Any static web server works. Stop the server with Ctrl+C.)

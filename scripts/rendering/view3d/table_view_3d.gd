@@ -175,6 +175,17 @@ func orbit_camera(d_yaw: float, d_pitch: float) -> void:
 	_camera.orbit(d_yaw, d_pitch)
 
 
+## 拡大・縮小(steps: +で拡大、-で縮小。小数も可)。
+func zoom_camera(steps: float) -> void:
+	_camera.zoom_steps(steps)
+
+
+## 拡大・縮小を倍率で(factor > 1 で拡大。トラックパッドのピンチ用)。
+func zoom_camera_by(factor: float) -> void:
+	if factor > 0.0:
+		_camera.zoom_by(1.0 / factor)
+
+
 ## 俯瞰(台全体を見る)のオン/オフ。from_front: true = 台の前から(Shift)、false = 今の向きのまま(ショット後の自動俯瞰)。
 func set_overview(value: bool, from_front: bool = true) -> void:
 	_camera.set_overview(value, from_front)

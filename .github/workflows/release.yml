@@ -1,0 +1,61 @@
+# バージョンのタグ(v0.1、v0.2.0 など)を push すると、その時点の Web 版・Mac 版・Windows 版を書き出して
+# GitHub の Releases に添付する(後から古いバージョンをダウンロードして遊べるようにする)。
+#   git tag v0.1 && git push origin v0.1
+# Godot のバージョンは pages.yml と合わせる。
+name: Release builds
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          templates: web_nothreads_release.zip macos.zip windows_release_x86_64.exe
+
+      - name: Set version from tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+          # Mac / Windows のアプリ情報にバージョンを入れる(リポジトリのファイルは変えない。この実行の中だけ)
+          sed -i "s/^application\/short_version=\"\"/application\/short_version=\"${version}\"/; s/^application\/version=\"\"/application\/version=\"${version}\"/" export_presets.cfg
+
+      - name: Import project
+        run: ~/godot/godot --headless --path . --import
+
+      - name: Export Web / macOS / Windows
+        run: |
+          mkdir -p build/web build/macos build/windows
+          ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
+          ~/godot/godot --headless --path . --export-release "macOS" build/macos/GalaxyBilliards.zip
+          ~/godot/godot --headless --path . --export-release "Windows" build/windows/GalaxyBilliards.exe
+          test -f build/web/index.wasm
+          test -f build/macos/GalaxyBilliards.zip
+          test -f build/windows/GalaxyBilliards.exe
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp .github/release/PLAY_WEB_VERSION.txt build/web/
+          (cd build/web && zip -qr "../../dist/GalaxyBilliards-${TAG}-web.zip" .)
+          cp build/macos/GalaxyBilliards.zip "dist/GalaxyBilliards-${TAG}-macos.zip"
+          (cd build/windows && zip -q "../../dist/GalaxyBilliards-${TAG}-windows.zip" GalaxyBilliards.exe)
+          ls -la dist
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" dist/* --title "Galaxy Billiards ${TAG}" --notes-file .github/release/NOTES.md --verify-tag
