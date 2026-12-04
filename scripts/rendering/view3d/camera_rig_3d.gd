@@ -6,6 +6,9 @@ extends Camera3D
 ##   俯瞰(Shift を押している間): 台全体が収まるよう、台の前(2D画面の下側の長辺)から台の中央を見る。
 ##         ショット後の自動俯瞰(設定)では、打つ直前の視点の向きのまま高く引いて台全体を映す。
 ##         俯瞰中も、台の中央を中心に回り込める。Shift を押すたびに前からの見え方に戻る。
+##   キュー操作モード(アシストON): 入ると視点はキューの真後ろへ戻る。視点は CUE_LOOK_SENSITIVITY 倍の感度で
+##         狭い範囲(CUE_LOOK_YAW_LIMIT_DEG・CUE_LOOK_PITCH_LIMIT_DEG)だけ動かせ、操作をやめると
+##         ゆっくりまっすぐの目線(キューの真後ろ、入ったときの高さ)へ戻る。アシストOFFなら通常と同じ見え方。
 ## 中心・向き・高さ・距離をそれぞれ滑らかに補間するので、見方の切り替えも回り込むように動く
 ## (向きは角度で補間するので、大きく回してもカメラが台の中央を突き抜けない)。
 
@@ -26,6 +29,15 @@ const OVERVIEW_PITCH_DEG: float = 58.0
 const OVERVIEW_PITCH_MIN_DEG: float = 10.0
 ## 俯瞰の既定の向き: 台の前(+Z側、2D画面の下側)から奥(-Z)を見る。
 const OVERVIEW_YAW: float = -PI * 0.5
+## キュー操作モードの視点: 感度の倍率、動かせる範囲(度)、まっすぐの高さの範囲(度)、
+## 戻り始めるまでの待ち(秒)と戻る速さ(1/秒)。
+const CUE_LOOK_SENSITIVITY: float = 0.1
+const CUE_LOOK_YAW_LIMIT_DEG: float = 25.0
+const CUE_LOOK_PITCH_LIMIT_DEG: float = 10.0
+const CUE_BASE_PITCH_MIN_DEG: float = 4.0
+const CUE_BASE_PITCH_MAX_DEG: float = 30.0
+const CUE_LOOK_RETURN_DELAY: float = 0.4
+const CUE_LOOK_RETURN_RATE: float = 1.5
 ## 追従の速さ(1/秒)。向きは操作の手応えのため速め。
 const CENTER_RATE: float = 6.0
 const YAW_RATE: float = 18.0
@@ -43,6 +55,12 @@ var _yaw_offset: float = 0.0
 var _overview_yaw: float = OVERVIEW_YAW
 var _overview_pitch_deg: float = OVERVIEW_PITCH_DEG
 var _overview_from_front: bool = true
+## キュー操作モードの視点(アシストON のときだけ使う)。
+var _cue_mode: bool = false
+var _cue_base_pitch_deg: float = DEFAULT_PITCH_DEG
+var _cue_look_yaw: float = 0.0
+var _cue_look_pitch_deg: float = 0.0
+var _cue_look_idle: float = 0.0
 
 var _center: Vector3 = Vector3.ZERO
 var _yaw: float = 0.0
@@ -87,6 +105,33 @@ func set_overview(value: bool, from_front: bool = true) -> void:
 	_overview_pitch_deg = OVERVIEW_PITCH_DEG
 
 
+## キュー操作モード(アシストON)のオン/オフ。入るとキューの真後ろへ戻り、高さはそのときの高さ(範囲内に収める)を基準にする。
+func set_cue_mode(active: bool) -> void:
+	if active == _cue_mode:
+		return
+	_cue_mode = active
+	if active:
+		_yaw_offset = 0.0
+		_cue_base_pitch_deg = clampf(pitch_deg, CUE_BASE_PITCH_MIN_DEG, CUE_BASE_PITCH_MAX_DEG)
+		_cue_look_yaw = 0.0
+		_cue_look_pitch_deg = 0.0
+	else:
+		# 出るときは、まっすぐの目線の高さを通常の高さとして引き継ぐ
+		pitch_deg = _cue_base_pitch_deg
+
+
+## キュー操作モードの視点を動かす(感度 CUE_LOOK_SENSITIVITY 倍、範囲あり)。引数は orbit と同じ単位。
+func look(d_yaw: float, d_pitch: float) -> void:
+	if overview or not _cue_mode:
+		orbit(d_yaw, d_pitch)
+		return
+	var yaw_limit: float = deg_to_rad(CUE_LOOK_YAW_LIMIT_DEG)
+	_cue_look_yaw = clampf(_cue_look_yaw + d_yaw * CUE_LOOK_SENSITIVITY, -yaw_limit, yaw_limit)
+	_cue_look_pitch_deg = clampf(_cue_look_pitch_deg + rad_to_deg(d_pitch) * CUE_LOOK_SENSITIVITY,
+			-CUE_LOOK_PITCH_LIMIT_DEG, CUE_LOOK_PITCH_LIMIT_DEG)
+	_cue_look_idle = 0.0
+
+
 ## 視点を回す。d_yaw: 左右(ラジアン、+で時計回りの側へ回り込む)、d_pitch: 高さ(ラジアン、+で高く)。
 ## 俯瞰中は俯瞰の向きを回す。
 func orbit(d_yaw: float, d_pitch: float) -> void:
@@ -112,6 +157,13 @@ func reset_orbit() -> void:
 func _process(delta: float) -> void:
 	if not _has_focus:
 		return
+	if _cue_mode:
+		# 操作をやめて少し経ったら、ゆっくりまっすぐの目線へ戻す
+		_cue_look_idle += delta
+		if _cue_look_idle > CUE_LOOK_RETURN_DELAY:
+			var k: float = exp(-CUE_LOOK_RETURN_RATE * delta)
+			_cue_look_yaw *= k
+			_cue_look_pitch_deg *= k
 	_center = _center.lerp(_goal_center(), 1.0 - exp(-CENTER_RATE * delta))
 	_yaw = lerp_angle(_yaw, _goal_yaw(), 1.0 - exp(-YAW_RATE * delta))
 	_pitch = lerpf(_pitch, _goal_pitch(), 1.0 - exp(-PITCH_RATE * delta))
@@ -127,11 +179,19 @@ func _goal_center() -> Vector3:
 
 
 func _goal_yaw() -> float:
-	return _overview_yaw if overview else _aim_yaw + _yaw_offset
+	if overview:
+		return _overview_yaw
+	if _cue_mode:
+		return _aim_yaw + _cue_look_yaw
+	return _aim_yaw + _yaw_offset
 
 
 func _goal_pitch() -> float:
-	return deg_to_rad(_overview_pitch_deg if overview else pitch_deg)
+	if overview:
+		return deg_to_rad(_overview_pitch_deg)
+	if _cue_mode:
+		return deg_to_rad(clampf(_cue_base_pitch_deg + _cue_look_pitch_deg, PITCH_MIN_DEG, PITCH_MAX_DEG))
+	return deg_to_rad(pitch_deg)
 
 
 func _goal_distance() -> float:
@@ -141,7 +201,7 @@ func _goal_distance() -> float:
 func _goal_ahead() -> float:
 	if overview:
 		return 0.0
-	var t: float = inverse_lerp(PITCH_MIN_DEG, PITCH_MAX_DEG, pitch_deg)
+	var t: float = inverse_lerp(PITCH_MIN_DEG, PITCH_MAX_DEG, rad_to_deg(_goal_pitch()))
 	return lerpf(LOOK_AHEAD_LOW, LOOK_AHEAD_HIGH, clampf(t, 0.0, 1.0))
 
 

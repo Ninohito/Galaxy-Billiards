@@ -3,7 +3,7 @@ extends Control
 ## POWER ゲージの表示と、PLAYキューの強さの上限のドラッグ入力。動きそのものは PowerGauge が担当する。
 ## 目盛りは非線形: 値が高いほど間隔が狭い(位置 = (値 / 最大)^SCALE_EXPONENT)。100% は中央より少し右に来る。
 ## 100% を超える部分は強打の領域として色を変える。
-## 上限(limit)より上は使えない領域として暗く斜線で示し、ゲージがそこへ入った分は暗く塗る(撃つ強さは上限で頭打ち)。
+## 上限(limit)までの使える領域は暗いオレンジ、上限より上は使えない領域として暗く斜線で示し、ゲージがそこへ入った分は暗く塗る(撃つ強さは上限で頭打ち)。
 ## adjustable のとき(PLAYキュー)、バーをドラッグすると上限を LIMIT_STEP(5%)刻みで動かせる。
 
 ## 上限をドラッグで動かしたとき(値は LIMIT_STEP 刻み)。
@@ -17,6 +17,8 @@ const FILL_OVER: Color = Color(1.0, 0.5, 0.2, 1.0)
 const FILL_EXCESS: Color = Color(0.32, 0.27, 0.08, 1.0)
 const HANDLE_OUTLINE: Color = Color(0.02, 0.1, 0.05, 1.0)
 const LOCKED_BG: Color = Color(0.0, 0.03, 0.015, 1.0)
+## 上限までの使える領域の背景(暗いオレンジ)。PLAYキューではつまみの位置に合わせて伸び縮みする。
+const USABLE_BG: Color = Color(0.36, 0.17, 0.03, 1.0)
 const LOCKED_STRIPE: Color = Color(0.12, 0.3, 0.17, 1.0)
 ## 上限の目印(つまみ)。動かせるときは明るい。
 const LIMIT_MARK: Color = Color(1.0, 0.92, 0.3, 1.0)
@@ -119,8 +121,11 @@ func _draw() -> void:
 	draw_rect(Rect2(MARGIN, top, span, TRACK_HEIGHT), TRACK_BORDER)
 	draw_rect(Rect2(left, top + 1, inner, TRACK_HEIGHT - 2), TRACK_BG)
 
-	# 上限より上(使えない領域): 暗くして斜線
+	# 上限まで(使える領域): 暗いオレンジ
 	var limit_x: int = _x_for(limit, inner)
+	if limit_x > 0:
+		draw_rect(Rect2(left, top + 1, limit_x, TRACK_HEIGHT - 2), USABLE_BG)
+	# 上限より上(使えない領域): 暗くして斜線
 	if limit_x < inner:
 		var x0: int = left + limit_x
 		draw_rect(Rect2(x0, top + 1, inner - limit_x, TRACK_HEIGHT - 2), LOCKED_BG)

@@ -156,6 +156,16 @@ func set_overview(value: bool, from_front: bool = true) -> void:
 	_camera.set_overview(value, from_front)
 
 
+## キュー操作モードの視点(アシストON のとき true)。入るとキューの真後ろへ戻る。
+func set_cue_camera(active: bool) -> void:
+	_camera.set_cue_mode(active)
+
+
+## キュー操作モードで視点を動かす(アシストON なら低い感度・範囲あり・自動で戻る。それ以外は orbit と同じ)。
+func look_camera(d_yaw: float, d_pitch: float) -> void:
+	_camera.look(d_yaw, d_pitch)
+
+
 ## 視点をキューの真後ろに戻す。
 func reset_camera_orbit() -> void:
 	_camera.reset_orbit()
@@ -197,6 +207,23 @@ func _sync_balls() -> void:
 				View3DMapping.orientation_to_3d(state.orientation),
 				View3DMapping.to_3d(state.position, r))
 		shadow.position = View3DMapping.to_3d(state.position + Vector2(1.0, 2.0), 0.05)
+	_update_ball_fade()
+
+
+## 手球よりカメラ側にある球の、手球を隠している部分を透かす(シェーダー ball_3d の focus_*)。
+## 手球自身と、手球が台に無いときは透かさない。
+func _update_ball_fade() -> void:
+	var cue: BallState = null
+	for state in _bound:
+		if state.ball_id == 0 and not state.is_pocketed:
+			cue = state
+	var center: Vector3 = Vector3.ZERO
+	if cue != null:
+		center = View3DMapping.to_3d(cue.position, TableGeometry.BALL_RADIUS)
+	for i in range(_bound.size()):
+		var material: ShaderMaterial = _ball_nodes[i].material_override as ShaderMaterial
+		material.set_shader_parameter("fade_enabled", cue != null and _bound[i] != cue)
+		material.set_shader_parameter("focus_center", center)
 
 
 func _same_balls(balls: Array[BallState]) -> bool:
@@ -230,6 +257,7 @@ func _rebuild_balls(balls: Array[BallState]) -> void:
 		var material: ShaderMaterial = ShaderMaterial.new()
 		material.shader = BALL_SHADER
 		material.set_shader_parameter("pattern", BallTexture3D.get_texture(state.ball_id))
+		material.set_shader_parameter("focus_radius", r)
 		var ball: MeshInstance3D = MeshInstance3D.new()
 		ball.mesh = sphere
 		ball.material_override = material

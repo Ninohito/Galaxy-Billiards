@@ -74,7 +74,8 @@
 ## キューの切り替え(ユーザー指示)
 - 種類は `CueType.Kind`(`scripts/gameplay/cue_type.gd`): PLAY / BREAK / JUMP。`ShotData.cue_kind` で Shot Controller に渡し、初速は `ShotController.shot_speed(power, kind)` = PLAY の初速 × `CueType.speed_scale()`。
 - 強さの上限: PLAY 100%(既定。POWERバーをドラッグして5%刻み・5〜200%で変えられる。ゲージ・ストローク中は不可)/ JUMP 150% / BREAK 200%(固定。`CueType.DEFAULT_POWER_LIMIT`)。上限の値は `UIController._power_limits` が持つ(保存はしない)。
-  - ゲージは上限によらず常に 0〜200% を同じ動きで往復する。撃つ強さは上限で頭打ち(ゲージを止めたときに UI で `minf`)。バーは上限より上を暗い斜線、ゲージが上限を超えた分を暗い色で示す。
+  - ゲージ中は POWER モジュールの右下に ESC: CANCEL ボタンが出る。そこをクリックすると中止(それ以外の場所のクリックは発射。判定は `_input` でボタンの矩形を見る)。
+  - ゲージは上限によらず常に 0〜200% を同じ動きで往復する。撃つ強さは上限で頭打ち(ゲージを止めたときに UI で `minf`)。バーは上限までを暗いオレンジ(PLAYはつまみに合わせて変わる)、上限より上を暗い斜線、ゲージが上限を超えた分を暗い色で示す。
   - POWERバーの目盛りは非線形(`PowerControl.SCALE_EXPONENT` 0.515: 位置 = (値/200%)^0.515)。値が高いほど間隔が狭く、100% はバーの7割の位置。
 - BREAK: 全体に1.3倍、強さ180%以上でさらに上乗せ(200%で1.25倍 → 初速1300px/s)。JUMP は仮(初速0.85倍、撞点による回転1.15倍。物理は2Dなのでジャンプはしない)。数値は暫定。
 - 切り替え: POWER モジュールの CUE ボタン(押すたびに順送り)/ 1・2・3 キー。ゲージ・ストローク中は不可。
@@ -92,7 +93,7 @@
 
 ## Milestone 3b-1: 3D視点(ユーザー指示)
 - 物理は2Dのまま(ジャンプなし)。3Dは表示だけで、ボールは常にクロス面上(高さ=半径)として描く。
-- 主画面を TAB(または右上の VIEW ボタン)で 2D⇔3D 入れ替え(`scripts/ui/view_mode_controller.gd`)。
+- 主画面を TAB(または右上の VIEW ボタン)で 2D⇔3D 入れ替え(`scripts/ui/view_mode_controller.gd`)。起動時は3D表示(ユーザー指示)。
 - 3D表示中のマップ表示: 2Dの台(Table ノード)を透明背景の `MapViewport` へ移して描き、`MapOverlay` が補色・半透明で画面全体に重ねる(`shaders/map_overlay.gdshader`、風来のシレン風)。AIMモジュールの MAP ボタンでオン/オフ。2Dに戻すと Table を元の位置へ戻す。CanvasGroup は Compatibility レンダラーで台の描画が消えたため不採用。
   - マップ上のボールも基本は補色・半透明。カーソルを合わせた球とその NEXT の球だけ、`MapBallHighlight`(`scripts/rendering/map_ball_highlight.gd`、Main の MapOverlay の直後)が通常の色で上に重ねる。どの球かは SelectionTag の target / next_target を読むだけ。
   - ホバー判定(`ball_hover.gd`)は主画面のカーソル位置を台の座標へ直して使うので、マップ表示中も効く。キュー操作モード(カーソル固定)中は出さない。
@@ -106,13 +107,15 @@
   - 細かい操作は Alt(Option)で1/4(Shift は俯瞰に使うため変更)。
   - クリックとドラッグは、押している間の移動量 `CLICK_SLOP`(4px)で区別する(離したときに判定)。
   - トラックパッド2本指(パンジェスチャー)・ホイールの回転の向きと量は実機未確認。逆なら符号・感度定数を調整する。
+  - キュー操作モード中の視点: 右ドラッグ / 矢印キー(キューは動かさない)。SETTINGS の「CUE CAMERA ASSIST」(`GameSettings.cue_camera_assist`、既定ON)がONなら、キュー操作モードに入ると視点がキューの真後ろへ戻り(高さは4〜30°に収める)、視点は感度0.1倍(`CameraRig3D.CUE_LOOK_SENSITIVITY`)で左右±25°・上下±10°だけ動き、操作をやめて0.4秒後からゆっくり(毎秒1.5の割合で)まっすぐの目線へ戻る(`camera_rig_3d.gd` の `set_cue_mode` / `look`)。OFFなら視点モードと同じ感度で自由に回る。
+- 手球の手前の球を透かす: 3Dで、手球よりカメラ側にある球のうち、手球を隠している部分だけ不透明度を最低0.3まで下げる(`shaders/ball_3d.gdshader` の `focus_*`、`depth_prepass_alpha`。毎フレーム `TableView3D._update_ball_fade` が手球の位置を渡す)。手球自身・手球が無いときは透かさない。
 - SPINモジュールの矢印ボタンで撞点の X・Y を 0.1 ずつ増減(2D・3Dとも)。
 - ショット後の自動俯瞰: 手球を撞いた瞬間(`GameManager.shot_started`)から、ボールが止まって打てる状態に戻るまで、打つ直前の視点の向きのまま高く引いて台全体を映す。SETTINGS でオン/オフ(既定オン)。Shift の俯瞰(台の前から)が優先。
 
 ## 切り替えのアニメーション
 - 切り替え系のボタン(ASSIST・MAP・VIEW・CUE・設定の ON/OFF)は、押すと一瞬大きく光って弾むように戻る(`scripts/ui/toggle_fx.gd`)。
 - 2D⇔3D の切り替えでは、新しく出た画面(3D画面 / 2Dの台)をフェードインする。マップ表示の ON/OFF もフェード(`map_overlay.gdshader` の `fade`)。
-- 3Dでショット中(ストローク開始〜全ボール停止)は、マップ表示をフェードアウトして隠す(`ViewModeController.set_map_suppressed`)。
+- 3Dでショット中(ストローク開始〜全ボール停止)にマップ表示を隠すかは SETTINGS の「HIDE MAP DURING SHOT」(`GameSettings.hide_map_during_shot`、既定はOFF = 表示する)。ONならフェードアウトして隠す(`ViewModeController.set_map_suppressed`)。
 
 ## 設定画面・REFRAIN画面
 - 画面上部: 左上の歯車ボタン = SETTINGS、右上の REFRAIN ボタン = REFRAIN(中身は未実装、COMING SOON のみ)。

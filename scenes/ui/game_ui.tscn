@@ -404,6 +404,27 @@ text = "SHOOT: START GAUGE"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="CancelButton" type="Button" parent="Layout/PowerBlock"]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 43.0
+offset_right = 156.0
+offset_bottom = 55.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_disabled_color = Color(0.75, 0.68, 0.2, 1)
+theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_module_dim")
+visible = false
+text = "ESC: CANCEL"
+
 [node name="ShotPreviewBox" type="Panel" parent="Layout"]
 layout_mode = 0
 offset_left = 40.0

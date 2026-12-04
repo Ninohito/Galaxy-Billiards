@@ -18,7 +18,8 @@ const TABLE_POSITION_2D: Vector2 = Vector2(96.0, 24.0)
 const MAP_FADE_RATE: float = 10.0
 const VIEW_FADE_DURATION: float = 0.25
 
-var is_3d: bool = false
+## 起動時は3D表示。
+var is_3d: bool = true
 ## 3D表示中に2Dの台を重ねて表示するか。
 var map_visible: bool = true
 ## ショット中などで、マップを一時的に隠しているか。
@@ -36,7 +37,8 @@ var _view_tween: Tween = null
 
 
 func _ready() -> void:
-	_apply()
+	# 起動時は3D表示で、Table を MapViewport へ移す。親(Main)が子を準備している最中は移せないので、準備が終わってから行う
+	_apply.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
