@@ -40,7 +40,7 @@ extends CanvasLayer
 ##   ショットの後、ボールが止まると視点は新しい手球の真後ろへ戻る(高さは保つ)。
 ##   MAP ボタン(AIMモジュール) : 2Dの台全体を補色で画面に重ねる表示のオン/オフ。
 ##   キューは構えている間はワイヤーフレーム、SHOOT を押した後(ゲージ・ストローク中)は通常の表示。
-##   ショットの後(ボールが動いている間)は自動で俯瞰になる(打つ直前の向きのまま高く引く)。SETTINGS でオン/オフ。
+##   ショットの後(ボールが動いている間)は自動で俯瞰になる(手前側の長レール沿いから台全体を映す)。SETTINGS でオン/オフ。
 ##
 ## 画面上部: 歯車ボタン = SETTINGS 画面、REFRAIN ボタン = REFRAIN 画面(中身は今後)。開いている間はゲームを一時停止。
 ##
@@ -59,6 +59,8 @@ const CUE_MODE_BG: Color = Color(0.33, 0.14, 0.03, 1.0)
 const CUE_MODE_BORDER: Color = Color(1.0, 0.6, 0.2, 1.0)
 ## クリックとドラッグを分ける、押している間の移動量の上限(画面px)。
 const CLICK_SLOP: float = 4.0
+## 手球を持ち上げてから、マウスがこれだけ(画面px)動いたら手球が付いてき始める。
+const HOLD_START_SLOP: float = 2.0
 ## 3D視点モード: 中ボタンドラッグ1pxあたりの視点の回転(ラジアン、約0.34度)。
 const ORBIT_DRAG_SENSITIVITY: float = 0.006
 ## 3D視点モード: ホイール1段あたりの視点の回転(ラジアン、約3度)。
@@ -72,6 +74,8 @@ const CUE_LOOK_KEY_STEP: float = 0.15
 const CUE_AIM_SENSITIVITY: float = 0.0003
 ## 3Dキュー操作モード: ドラッグ1pxあたりの撞点の移動量(撞点 -1〜1 に対して)。
 const CUE_SHIFT_SENSITIVITY: float = 0.004
+## 3Dキュー操作モード: マウスの上下移動1pxあたりの撞点Yの変化(ドラッグより控えめ。以前は CUE_SHIFT_SENSITIVITY と同じ)。
+const CUE_TIP_Y_SENSITIVITY: float = 0.0016
 ## 3Dキュー操作モード: 中ボタンドラッグ1pxあたりの、支点まわりのキューの回転(ラジアン)。
 ## 手元が 1px あたり約0.025px(ゲーム内)動く量。支点が中央なので先端も同じだけ逆へ振れる。
 const CUE_PIVOT_SENSITIVITY: float = 0.00016
@@ -113,6 +117,10 @@ var _left_pressed: bool = false
 var _left_drag: float = 0.0
 ## 手球を持ち上げている最中か(手球を動かせる状態で手球をクリックすると true、もう一度クリックで置く)。
 var _holding_cue: bool = false
+## 持ち上げたときのカーソル位置と、カーソルの下の点から手球までのずれ(マウスを動かし始めたときに決める)。
+## 持ち上げた瞬間に手球が飛ばないよう、マウスが動くまでは手球を動かさない(3Dはカメラが引くので下の点が変わる)。
+var _hold_mouse_start: Vector2 = Vector2.ZERO
+var _hold_offset: Variant = null
 ## 3D視点モードで中ボタンドラッグにより視点を回している最中か。
 var _orbiting: bool = false
 ## 3Dキュー操作モードで右ドラッグにより視点を動かしている最中か。
@@ -296,7 +304,7 @@ func _input_3d(event: InputEvent) -> bool:
 				# 左右: 右へ動かすと、後ろから見て右へ回る(画面座標は Y が下向きなので + 回転)
 				aim_direction = aim_direction.rotated(rel.x * CUE_AIM_SENSITIVITY * fine)
 				# 上下: 上へ動かすと先端が上がる(撞点のYが増える)
-				_shift_cue(Vector2(0.0, -rel.y * CUE_SHIFT_SENSITIVITY * fine))
+				_shift_cue(Vector2(0.0, -rel.y * CUE_TIP_Y_SENSITIVITY * fine))
 			return true
 		if _left_pressed:
 			_left_drag += rel.length()
@@ -625,6 +633,8 @@ func _is_cursor_on_cue_ball(screen_pos: Vector2) -> bool:
 
 func _set_holding_cue(value: bool) -> void:
 	_holding_cue = value and _game.ball_in_hand
+	_hold_mouse_start = get_viewport().get_mouse_position()
+	_hold_offset = null
 	_game.set_cue_ball_held(_holding_cue)
 
 
@@ -639,9 +649,13 @@ func _update_cue_ball_hold() -> void:
 			point = _view3d.table_point(mouse, TableGeometry.BALL_RADIUS)
 		else:
 			point = _balls_layer.get_global_transform().affine_inverse() * mouse
-		if point != null:
-			_game.move_cue_ball(_game.clamp_cue_position(point))
-	_view3d.set_ball_in_hand(_game.ball_in_hand, _game.ball_in_hand_behind_head_string, _holding_cue)
+		var cue: BallState = _physics.get_ball(0)
+		if point != null and cue != null:
+			if _hold_offset == null and mouse.distance_to(_hold_mouse_start) > HOLD_START_SLOP:
+				_hold_offset = cue.position - (point as Vector2)
+			if _hold_offset != null:
+				_game.move_cue_ball(_game.clamp_cue_position(point + _hold_offset))
+	_view3d.set_ball_in_hand(_game.ball_in_hand, _holding_cue)
 
 
 ## SETTINGS の MOVE CUE BALL: 画面を閉じて、手球を動かせる状態にする。

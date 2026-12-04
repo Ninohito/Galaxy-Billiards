@@ -2,14 +2,10 @@ class_name CueBallInHandIndicator
 extends Node2D
 ## 手球を動かせる状態(ボールインハンド)の表示。手球の周りに黄緑のリング(的球のリングと同じ雰囲気)と、
 ## 外へ広がる波紋を描く。持ち上げている間は波紋を止めてリングを明るくする。
-## ブレイク(ヘッドストリングより手前に限る)では、置ける範囲を薄く塗り、ヘッドストリングに線を引く。
+## 置ける範囲(ブレイクのヘッドストリングより手前)は特に強調しない(台の見た目はそのまま)。
 ## 状態は GameManager を読むだけで、物理・ルールは変更しない。3D(TableView3D)も同じ色・動きを使う。
 
 const RING_COLOR: Color = Color(0.7, 1.0, 0.25, 0.9)
-const AREA_COLOR: Color = Color(0.7, 1.0, 0.25, 0.14)
-## 3D画面の置ける範囲の色(クロスの上なので少し濃く)。
-const AREA_COLOR_3D: Color = Color(0.7, 1.0, 0.25, 0.2)
-const LINE_COLOR: Color = Color(0.7, 1.0, 0.25, 0.55)
 ## リングの半径(球の半径の倍率)。持ち上げている間も同じ。
 const RING_RADIUS_SCALE: float = 1.3
 ## 波紋: この周期(秒)で、RING_RADIUS_SCALE から RIPPLE_MAX_SCALE まで広がりながら消える。
@@ -50,13 +46,6 @@ func _draw() -> void:
 	if not _is_shown():
 		return
 	var cue: BallState = _physics.get_ball(0)
-	# 3Dのマップ表示の中(台が MapViewport にある)では、範囲の塗りは出さない(補色で画面全体が濁るため)
-	var in_map: bool = get_viewport() != get_tree().root
-	if _game.ball_in_hand_behind_head_string and not in_map:
-		var head_x: float = GameManager.head_string_x()
-		var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
-		draw_rect(Rect2(0.0, 0.0, head_x, size.y), AREA_COLOR)
-		draw_rect(Rect2(roundf(head_x), 0.0, 1.0, size.y), LINE_COLOR)
 	var center: Vector2 = cue.position.round()
 	var held: bool = _game.cue_ball_held
 	var ring: Color = RING_COLOR

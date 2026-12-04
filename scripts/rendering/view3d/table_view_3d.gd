@@ -6,7 +6,7 @@ extends Node3D
 ## 照準・キューの状態は UIController から受け取る(set_aim / set_cue_state)。
 ## 配色は2D(table_renderer.gd / cue_renderer.gd)に合わせている。
 ## 画面の位置から球・台の上の点を求める問い合わせ(pick_ball / table_point / is_on_table / project_ball)も持つ(読み取りのみ)。
-## 手球を動かせる状態(set_ball_in_hand)では、手球の周りに黄緑のリング、ブレイクなら置ける範囲を薄く表示する。
+## 手球を動かせる状態(set_ball_in_hand)では、手球の周りに黄緑のリングを表示する。
 
 const CLOTH_COLOR: Color = Color("1f6b5a")
 const CUSHION_COLOR: Color = Color("2b8f78")
@@ -47,7 +47,9 @@ const GAP: float = 3.0
 const PATH_LENGTH: float = 26.0
 ## 手球を動かせる状態の表示(2Dの CueBallInHandIndicator と同じ色・動き)。
 const IN_HAND_COLOR: Color = CueBallInHandIndicator.RING_COLOR
-const IN_HAND_AREA_COLOR: Color = CueBallInHandIndicator.AREA_COLOR_3D
+## 手球を動かしている間、カメラの中心を持ち上げた位置から手球へ寄せる割合(0 = 動かない、1 = 完全に追従)。
+## カーソルの下の点はカメラと一緒に動くので、1未満にして少しだけ追従させる(寄った分だけ落ち着く)。
+const PLACING_FOLLOW: float = 0.3
 
 const BALL_SHADER: Shader = preload("res://shaders/ball_3d.gdshader")
 const SHADOW_SHADER: Shader = preload("res://shaders/blob_shadow.gdshader")
@@ -84,14 +86,14 @@ var _spin: Vector2 = Vector2.ZERO
 var _cue_is_solid: bool = true
 # 手球を動かせる状態(UI から受け取る)
 var _in_hand: bool = false
-var _in_hand_behind_string: bool = false
 var _in_hand_held: bool = false
 var _in_hand_time: float = 0.0
+## 手球を持ち上げた位置(カメラの中心の基準)。
+var _hold_anchor: Vector2 = Vector2.ZERO
 var _in_hand_ring: MeshInstance3D = null
 var _in_hand_ring_material: StandardMaterial3D = null
 var _in_hand_ripple: MeshInstance3D = null
 var _in_hand_ripple_material: StandardMaterial3D = null
-var _in_hand_area: Node3D = null
 
 @onready var _physics: BilliardPhysicsWorld = $"../../../PhysicsWorld"
 
@@ -188,10 +190,15 @@ func reset_camera_orbit() -> void:
 
 
 ## 手球を動かせる状態の表示。held: 持ち上げている間(カメラの中心を止める。リングは明るく固定)。
-func set_ball_in_hand(active: bool, behind_head_string: bool, held: bool) -> void:
+func set_ball_in_hand(active: bool, held: bool) -> void:
 	_in_hand = active
-	_in_hand_behind_string = behind_head_string
-	_in_hand_held = held and active
+	var now_held: bool = held and active
+	if now_held and not _in_hand_held and _physics != null:
+		var cue: BallState = _physics.get_ball(0)
+		if cue != null:
+			_hold_anchor = cue.position
+	_in_hand_held = now_held
+	_camera.set_placing(now_held)
 
 
 # --- 画面位置の問い合わせ(読み取りのみ) ------------------------------------
@@ -293,9 +300,12 @@ func _process(delta: float) -> void:
 	if _was_moving and not moving:
 		_camera.reset_orbit()
 	_was_moving = moving
-	# 手球を持ち上げている間はカメラの中心を止める(カーソルの下の点が動き続けないように)
-	if cue != null and not cue.is_pocketed and not moving and not _in_hand_held:
-		_camera.set_focus(cue.position, _aim_direction)
+	# 手球を持ち上げている間は、カメラの中心を持ち上げた位置から少しだけ手球へ寄せる(PLACING_FOLLOW)
+	if cue != null and not cue.is_pocketed and not moving:
+		var focus: Vector2 = cue.position
+		if _in_hand_held:
+			focus = _hold_anchor.lerp(cue.position, PLACING_FOLLOW)
+		_camera.set_focus(focus, _aim_direction)
 	_update_cue()
 	_update_guides(cue)
 	_update_in_hand_marks(cue, moving, delta)
@@ -318,32 +328,12 @@ func _build_in_hand_marks() -> void:
 	_in_hand_ripple_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_in_hand_ripple = _add_mesh(torus, _in_hand_ripple_material, Transform3D.IDENTITY)
 	_in_hand_ripple.visible = false
-	# ブレイクで置ける範囲(ヘッドストリングより手前): 薄い面と、ヘッドストリングの線
-	_in_hand_area = Node3D.new()
-	add_child(_in_hand_area)
-	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
-	var head_x: float = GameManager.head_string_x()
-	var area_material: StandardMaterial3D = _material(IN_HAND_AREA_COLOR, true)
-	area_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(head_x, size.y)
-	_add_mesh(plane, area_material,
-			Transform3D(Basis.IDENTITY, Vector3(head_x * 0.5, 0.12, size.y * 0.5)), _in_hand_area)
-	var line_material: StandardMaterial3D = _material(IN_HAND_COLOR, true)
-	line_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	line_material.albedo_color.a = 0.7
-	var line_mesh: BoxMesh = BoxMesh.new()
-	line_mesh.size = Vector3(0.8, 0.1, size.y)
-	_add_mesh(line_mesh, line_material,
-			Transform3D(Basis.IDENTITY, Vector3(head_x, 0.15, size.y * 0.5)), _in_hand_area)
-	_in_hand_area.visible = false
 
 
 func _update_in_hand_marks(cue: BallState, moving: bool, delta: float) -> void:
 	var show: bool = _in_hand and not moving and cue != null and not cue.is_pocketed
 	_in_hand_ring.visible = show
 	_in_hand_ripple.visible = show and not _in_hand_held
-	_in_hand_area.visible = show and _in_hand_behind_string
 	if not show:
 		_in_hand_time = 0.0
 		return

@@ -4,11 +4,13 @@ extends Camera3D
 ##   通常: 手球を中心に回り込む(オービット)。既定は手球の後ろ・斜め上(プレイヤー目線)から照準方向を見る。
 ##         左右のずれ(yaw_offset)と見下ろす角度(高さ)を変えられる。
 ##   俯瞰(Shift を押している間): 台全体が収まるよう、台の前(2D画面の下側の長辺)から台の中央を見る。
-##         ショット後の自動俯瞰(設定)では、打つ直前の視点の向きのまま高く引いて台全体を映す。
+##         ショット後の自動俯瞰(設定)では、打つ直前のカメラに近い側の長レール沿いから台全体を映す。
 ##         俯瞰中も、台の中央を中心に回り込める。Shift を押すたびに前からの見え方に戻る。
 ##   キュー操作モード(アシストON): 入ると視点はキューの真後ろへ戻る。視点は CUE_LOOK_SENSITIVITY 倍の感度で
 ##         狭い範囲(CUE_LOOK_YAW_LIMIT_DEG・CUE_LOOK_PITCH_LIMIT_DEG)だけ動かせ、操作をやめると
 ##         ゆっくりまっすぐの目線(キューの真後ろ、入ったときの高さ)へ戻る。アシストOFFなら通常と同じ見え方。
+##   手球を動かしている間(set_placing): 少し引いて(PLACING_DISTANCE_SCALE)、上から(PLACING_PITCH_DEG 以上)見る。
+##         中心は TableView3D が、持ち上げた位置から手球へ少しだけ寄せて渡す。
 ## 中心・向き・高さ・距離をそれぞれ滑らかに補間するので、見方の切り替えも回り込むように動く
 ## (向きは角度で補間するので、大きく回してもカメラが台の中央を突き抜けない)。
 
@@ -29,6 +31,8 @@ const OVERVIEW_PITCH_DEG: float = 58.0
 const OVERVIEW_PITCH_MIN_DEG: float = 10.0
 ## 俯瞰の既定の向き: 台の前(+Z側、2D画面の下側)から奥(-Z)を見る。
 const OVERVIEW_YAW: float = -PI * 0.5
+## ショット後の自動俯瞰で奥側(2D画面の上側)の長レールから見るのは、カメラが台の中央の線よりこれだけ(px)奥にいるとき。
+const OVERVIEW_SIDE_MARGIN: float = 20.0
 ## キュー操作モードの視点: 感度の倍率、動かせる範囲(度)、まっすぐの高さの範囲(度)、
 ## 戻り始めるまでの待ち(秒)と戻る速さ(1/秒)。
 const CUE_LOOK_SENSITIVITY: float = 0.1
@@ -38,6 +42,10 @@ const CUE_BASE_PITCH_MIN_DEG: float = 4.0
 const CUE_BASE_PITCH_MAX_DEG: float = 30.0
 const CUE_LOOK_RETURN_DELAY: float = 0.4
 const CUE_LOOK_RETURN_RATE: float = 1.5
+## 手球を動かしている間の見え方: 距離の倍率、見下ろす角度の下限(度)、注視点の先の距離(px)。
+const PLACING_DISTANCE_SCALE: float = 1.6
+const PLACING_PITCH_DEG: float = 45.0
+const PLACING_LOOK_AHEAD: float = 12.0
 ## 追従の速さ(1/秒)。向きは操作の手応えのため速め。
 const CENTER_RATE: float = 6.0
 const YAW_RATE: float = 18.0
@@ -61,6 +69,8 @@ var _cue_base_pitch_deg: float = DEFAULT_PITCH_DEG
 var _cue_look_yaw: float = 0.0
 var _cue_look_pitch_deg: float = 0.0
 var _cue_look_idle: float = 0.0
+## 手球を動かしている間か。
+var _placing: bool = false
 
 var _center: Vector3 = Vector3.ZERO
 var _yaw: float = 0.0
@@ -91,7 +101,7 @@ func set_focus(cue_position: Vector2, aim_direction: Vector2, snap: bool = false
 
 
 ## 俯瞰のオン/オフ。from_front = true(Shift)なら台の前から、false(ショット後の自動俯瞰)なら
-## 今の視点の向きのまま高く引いて台全体を映す。オンになるたびに(前からに切り替わったときも)既定の見え方に戻す。
+## 今のカメラに近い側の長レール沿い(2D画面の下側か上側)から台全体を映す(向きが急に裏返らないように)。オンになるたびに(前からに切り替わったときも)既定の見え方に戻す。
 func set_overview(value: bool, from_front: bool = true) -> void:
 	var was_from_front: bool = _overview_from_front
 	_overview_from_front = from_front
@@ -101,7 +111,7 @@ func set_overview(value: bool, from_front: bool = true) -> void:
 	if overview and (was_from_front or not from_front):
 		return
 	overview = true
-	_overview_yaw = OVERVIEW_YAW if from_front else _yaw
+	_overview_yaw = OVERVIEW_YAW if from_front else _nearest_long_rail_yaw()
 	_overview_pitch_deg = OVERVIEW_PITCH_DEG
 
 
@@ -149,6 +159,18 @@ func adjust_pitch(steps: int) -> void:
 	orbit(0.0, deg_to_rad(PITCH_STEP_DEG * float(steps)))
 
 
+## 今のカメラに近い側の長レールから台の中央を見る向き。下側(+Z)なら OVERVIEW_YAW、上側なら逆向き。
+## カメラが台の中央の線に近い(長辺に沿って打つ)ときは、台の前(下側)から。
+func _nearest_long_rail_yaw() -> float:
+	var center_z: float = TableGeometry.PLAYFIELD_SIZE.y * 0.5
+	return -OVERVIEW_YAW if position.z < center_z - OVERVIEW_SIDE_MARGIN else OVERVIEW_YAW
+
+
+## 手球を動かしている間の見え方(少し引いて上から)のオン/オフ。
+func set_placing(active: bool) -> void:
+	_placing = active
+
+
 ## 左右の回り込みを戻し、キューの真後ろから見る(高さは保つ)。
 func reset_orbit() -> void:
 	_yaw_offset = 0.0
@@ -191,16 +213,22 @@ func _goal_pitch() -> float:
 		return deg_to_rad(_overview_pitch_deg)
 	if _cue_mode:
 		return deg_to_rad(clampf(_cue_base_pitch_deg + _cue_look_pitch_deg, PITCH_MIN_DEG, PITCH_MAX_DEG))
+	if _placing:
+		return deg_to_rad(maxf(pitch_deg, PLACING_PITCH_DEG))
 	return deg_to_rad(pitch_deg)
 
 
 func _goal_distance() -> float:
-	return OVERVIEW_DISTANCE if overview else DISTANCE
+	if overview:
+		return OVERVIEW_DISTANCE
+	return DISTANCE * PLACING_DISTANCE_SCALE if _placing else DISTANCE
 
 
 func _goal_ahead() -> float:
 	if overview:
 		return 0.0
+	if _placing:
+		return PLACING_LOOK_AHEAD
 	var t: float = inverse_lerp(PITCH_MIN_DEG, PITCH_MAX_DEG, rad_to_deg(_goal_pitch()))
 	return lerpf(LOOK_AHEAD_LOW, LOOK_AHEAD_HIGH, clampf(t, 0.0, 1.0))
 

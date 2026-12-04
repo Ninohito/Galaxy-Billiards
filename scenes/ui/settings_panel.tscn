@@ -145,7 +145,8 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_module")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
 theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
 toggle_mode = true
-text = "OFF"
+button_pressed = true
+text = "ON"
 
 [node name="HideMapHint" type="Label" parent="Window"]
 layout_mode = 0
