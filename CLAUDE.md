@@ -131,7 +131,9 @@
 ## 設定画面・REFRAIN画面
 - 画面上部: 左上の歯車ボタン = SETTINGS、右上の REFRAIN ボタン = REFRAIN(下の「REFRAIN」の節)。
 - 共通部分は `scripts/ui/modal_panel.gd`(開いている間は `get_tree().paused`、パネルだけ `PROCESS_MODE_ALWAYS`。CLOSE / Esc / 外側クリックで閉じる)。シーンは `scenes/ui/settings_panel.tscn` と `refrain_panel.tscn`。
-- 設定値は `scripts/settings/game_settings.gd`(static 変数、`user://settings.cfg` に保存)。表示・操作の好みだけを置き、物理・ルールの値は置かない。設定項目を増やすときはここと `settings_panel.gd/.tscn` に追加する。
+- 設定値は `scripts/settings/game_settings.gd`(static 変数、`user://settings.cfg` に保存)。表示・音・軽量化の好みだけを置き、物理・ルールの値は置かない。`save()` で `GameSettings.revision` が進み、反映する側(SoundManager など)はその変化を見て読み直す。
+- SETTINGS 画面はタブ(ユーザー指示): DISPLAY(表示: AUTO OVERVIEW・HIDE MAP DURING SHOT・CUE CAMERA ASSIST)/ SOUND(MASTER・SOUND EFFECTS・MUSIC のつまみ、0〜100 を5刻み)/ PERFORMANCE(軽量化)/ CREDITS(音源とGodotのライセンス表記。CREDITS.md と内容を合わせる)。MOVE CUE BALL は設定ではなく操作なので、タブの外(下)に置く。
+  - 各タブの行はシーンに置かず `settings_panel.gd` の `_build_pages` で組み立てる(`_add_switch` / `_add_choice` / `_add_slider`)。項目を増やすときは GameSettings と `_build_pages` に足す。シーン(`settings_panel.tscn`)は枠・タブ・ページ・下の MOVE だけ。
 - ドット絵アイコン(歯車・矢印)は `scripts/ui/pixel_icons.gd`。
 
 ## 手球を動かす(ボールインハンド)(ユーザー指示)
@@ -181,8 +183,16 @@
   - 物理の通知(音用。ルールは使わない): `BilliardPhysicsWorld.ball_hit(a, b, 近づく速さ)`・`cushion_hit(id, 反射で変わった速度の大きさ)`(`CUSHION_HIT_MIN_SPEED` 8px/s 未満は出さない)・`pocket_entered(id, 落ちる直前の速さ)`。音量は速さに応じる(`BALL_FULL_SPEED` などで最大、^0.6 の曲線)。音程も強さで変える(弱い 1.08 倍 → 強い 0.93 倍、±4% ばらつき)。
   - 撞く音は `ShotController.shot_fired`(強さで音量と音程)、ファウルは `GameManager.shot_evaluated`。UI は `UIController.charge_started` / `charge_cancelled` / `cue_swapped`。GameUI の下のボタンは自動でクリック音(toggle_mode のボタンは toggle)。SHOOT・CUE ボタンは別の音があるので鳴らさない。
   - 同時に16音まで。同じ音は `MIN_INTERVAL`(25ms)以内なら前より大きいときだけ鳴らす(ブレイク対策)。
-- 音量: SETTINGS の SOUND(OFF / LOW / MID / HIGH、既定 MID。`GameSettings.sound_level`、保存する)。Master バスの音量で変える。
+- 音量: SETTINGS の SOUND タブのつまみ(`GameSettings.master_volume` 既定80 / `sfx_volume` 100 / `bgm_volume` 70)。音量 = つまみの位置の2乗(`volume_gain`)。バスは `default_bus_layout.tres`(Master の下に SFX と BGM)。効果音は SFX バスで鳴らす。BGM はまだ無い(つまみとバスだけ先に用意。追加するときは BGM バスで鳴らす)。以前の4段階の設定は、同じ音量になるつまみの位置へ読み替える。つまみを離すと確認の音が鳴る。
 - 聞こえ方は実機で未確認(波形の解析とヘッドレスで読み込み・発音の確認のみ)。試聴用に全部の音を並べた WAV を `build/sound_preview.wav` に書き出せる(git に入れない)。
+
+## 軽量化(ユーザー指示: 動作をなるべく変えずに軽く)
+- 測り方の目安(M2、ネイティブ): 1フレーム 1.5〜1.9ms、停止中のスクリプト全体 0.1ms。重いのはボールが動いている間の物理(ブレイク直後は1刻み最大約2ms。Web は GDScript がさらに遅い)。
+- 結果を変えずに軽くしたもの:
+  - ポケット判定(`physics_world.gd` の `_check_pocket`): `PocketShape.should_drop` と同じ式を、配列に写した値でその場で計算する(関数呼び出しが物理の半分以上を占めていた)。摩擦の後の2回目の判定は、縁から落ちうる遅い球だけ見る(摩擦は位置を変えないため)。決まった乱数の200ショットで止まった状態が完全に一致し、物理は約2倍速くなった(physics_soak 18.2秒 → 9.4秒)。
+  - 3Dでマップが完全に消えている間は、2Dの台(Table)を非表示にして描かない(見えないのにボールを毎フレーム描き直していた。表示に戻ると今の状態で描き直される)。
+  - 3D画面の番号タグ(`BallTagOverlay3D`)は、何も出していない間は描き直さない。
+- 軽量化の設定(SETTINGS の PERFORMANCE): FRAME RATE LIMIT(上限なし / 60 / 30。`Engine.max_fps`。物理は固定刻みなので結果は同じ)、MAP REFRESH(FULL / HALF。HALF は3Dのマップを1フレームおきに描き直す)。3D画面はもともと低い解像度(640×266)なので、解像度を下げる設定は置いていない(軽くならず見た目だけ粗くなるため)。
 
 ## Web版(GitHub Pages)(ユーザー指示)
 - 書き出し設定は `export_presets.cfg` の「Web」(出力 `build/web/index.html`。`build/` は git に入れない)。スレッドなし(`variant/thread_support=false`)なので、GitHub Pages のように COOP/COEP ヘッダーを付けられない場所でも動く。PWA はオフ(キャッシュで更新が遅れるのを避ける)。`tests/` と `documents/` は書き出さない。
@@ -193,5 +203,5 @@
   - 書き出し設定: 「macOS」(universal、Apple の署名なし・アドホック署名(built-in)、`build/macos/GalaxyBilliards.zip`)、「Windows」(x86_64、pck を exe に埋め込む、rcedit を使わない `modify_resources=false`、`build/windows/GalaxyBilliards.exe`)。Mac は初回に右クリック →「開く」、Windows は SmartScreen の警告が出る。
   - ローカルでの確認: macOS(約60MB、universal x86_64+arm64、アドホック署名)と Windows(約110MB)を書き出せた。Mac 版は Apple M2 で起動してエラーなく終了した(画面の見た目は未確認)。Windows 版は起動未確認。テンプレートは CI と同じもの(macos.zip、windows_release_x86_64.exe だけ)で書き出せる。
   - macOS(universal / arm64)の書き出しには `rendering/textures/vram_compression/import_etc2_astc=true` が必要(project.godot で有効化済み。ドット絵は VRAM 圧縮を使わないので見た目は変わらない)。
-- ローカルで書き出す: `<Godot> --headless --path . --export-release "Web" build/web/index.html`。確かめるときは `build/web` を HTTP で配信して開く(ファイルを直接開くと動かない)。
+- ローカルで書き出す: `<Godot> --headless --path . --export-release "Web" build/web/index.html`。`build/` には `.gdignore` を置く(無いと試聴用の WAV などが取り込まれ、ローカルの書き出しに入る)。確かめるときは `build/web` を HTTP で配信して開く(ファイルを直接開くと動かない)。
 - ブラウザでの確認(ローカル): 起動・ブレイク・ファウル後の手球・キューの自動切り替えが動き、コンソールにエラーなし。キュー操作モードのマウス固定(ポインタロック)・ピンチ・Cmd/Alt キーはブラウザ側の挙動に左右されるので未確認。

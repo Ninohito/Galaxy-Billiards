@@ -26,6 +26,8 @@ var map_visible: bool = true
 var map_suppressed: bool = false
 var _map_alpha: float = 0.0
 var _view_tween: Tween = null
+## MAP REFRESH = HALF のときのフレームの数え。
+var _map_frame: int = 0
 
 @onready var _table: Node2D = $"../Table"
 @onready var _container: SubViewportContainer = $"../View3D"
@@ -37,6 +39,7 @@ var _view_tween: Tween = null
 
 
 func _ready() -> void:
+	GameSettings.ensure_loaded()
 	# 起動時は3D表示で、Table を MapViewport へ移す。親(Main)が子を準備している最中は移せないので、準備が終わってから行う
 	_apply.call_deferred()
 
@@ -85,17 +88,28 @@ func set_map_suppressed(value: bool) -> void:
 
 func _process(delta: float) -> void:
 	var target: float = 1.0 if is_3d and map_visible and not map_suppressed else 0.0
-	if is_equal_approx(_map_alpha, target):
-		return
-	_map_alpha = move_toward(_map_alpha, target, MAP_FADE_RATE * delta)
-	_apply_map_alpha()
+	if not is_equal_approx(_map_alpha, target):
+		_map_alpha = move_toward(_map_alpha, target, MAP_FADE_RATE * delta)
+		_apply_map_alpha()
+	# 軽量化設定 MAP REFRESH = HALF: マップは1フレームおきに描き直す
+	if _map_overlay.visible and GameSettings.map_half_refresh:
+		_map_frame += 1
+		if _map_frame % 2 == 0:
+			_map_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	elif _map_overlay.visible and _map_viewport.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
+		_map_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
 func _apply_map_alpha() -> void:
 	var shown: bool = _map_alpha > 0.001
 	_map_overlay.visible = shown
-	_map_viewport.render_target_update_mode = (
-			SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED)
+	# 3Dでマップが完全に消えている間は、2Dの台(ボール・照準線など)を描かない(見えないのに毎フレーム描き直していたため)。
+	# 再び見えるようになると、各ノードは今の状態で描き直される
+	_table.visible = shown or not is_3d
+	if not shown:
+		_map_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	elif not GameSettings.map_half_refresh:
+		_map_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	(_map_overlay.material as ShaderMaterial).set_shader_parameter("fade", _map_alpha)
 	_map_highlight.visible = shown
 	_map_highlight.modulate.a = _map_alpha

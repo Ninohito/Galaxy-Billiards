@@ -6,7 +6,8 @@ extends Node
 ##   球の音: 物理の ball_hit / cushion_hit / pocket_entered と、ShotController.shot_fired(撞く音)を聞き、当たりの強さで音量を変える。
 ##   UIの音: GameUI の下のボタン(押すと「ピッ」、切り替えボタンは「ピポッ」)、UI のゲージ開始・中止・キューの持ち替え、ファウル。
 ## 同じ音が一度に重なりすぎないよう、短い間隔(MIN_INTERVAL)の中では大きい方だけを鳴らす(ブレイクで数十回当たるため)。
-## 音量は GameSettings.sound_level(SETTINGS の SOUND)。Master バスの音量で変える(変わったら _process で反映)。
+## 音量は SETTINGS の SOUND(GameSettings.master_volume / sfx_volume / bgm_volume)。バスは default_bus_layout.tres
+## (Master の下に SFX と BGM)。効果音は SFX バスで鳴らす。設定が変わったら(GameSettings.revision)_process で反映する。
 ## 設定画面などでゲームが一時停止していても UI の音は鳴らす(PROCESS_MODE_ALWAYS)。
 
 ## 同時に鳴らせる音の数。
@@ -53,8 +54,8 @@ var _next_voice: int = 0
 var _last_time: Dictionary = {}
 var _last_volume: Dictionary = {}
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
-## 最後に反映した音量の段階(SETTINGS で変わったら反映し直す)。
-var _applied_level: int = -1
+## 最後に反映した設定(GameSettings.revision)。
+var _applied_revision: int = -1
 ## 撞いてから、まだ球どうしが当たっていないか(ブレイクの音は最初の当たりだけ)。
 var _first_hit_pending: bool = false
 
@@ -71,6 +72,7 @@ func _ready() -> void:
 	for i in range(VOICES):
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
 		player.process_mode = Node.PROCESS_MODE_ALWAYS
+		player.bus = &"SFX"
 		add_child(player)
 		_players.append(player)
 	GameSettings.ensure_loaded()
@@ -92,20 +94,31 @@ func _ready() -> void:
 	_connect_buttons(_ui)
 	get_tree().node_added.connect(func(node: Node) -> void:
 		if node is BaseButton and _ui.is_ancestor_of(node):
-			_connect_button(node as BaseButton))
+			_connect_button(node as BaseButton)
+		elif node is Slider and _ui.is_ancestor_of(node):
+			_connect_slider(node as Slider))
 
 
-## GameSettings.sound_level を Master バスの音量に反映する(SETTINGS で変えたとき)。
+## 音量の設定を各バスに反映する(SETTINGS で変えたとき)。
 func apply_volume() -> void:
-	_applied_level = GameSettings.sound_level
-	var level: float = GameSettings.sound_volume()
-	AudioServer.set_bus_mute(0, level <= 0.0)
-	if level > 0.0:
-		AudioServer.set_bus_volume_db(0, linear_to_db(level))
+	_applied_revision = GameSettings.revision
+	_set_bus_volume(&"Master", GameSettings.master_volume)
+	_set_bus_volume(&"SFX", GameSettings.sfx_volume)
+	_set_bus_volume(&"BGM", GameSettings.bgm_volume)
+
+
+func _set_bus_volume(bus_name: StringName, position: float) -> void:
+	var index: int = AudioServer.get_bus_index(bus_name)
+	if index < 0:
+		return
+	var gain: float = GameSettings.volume_gain(position)
+	AudioServer.set_bus_mute(index, gain <= 0.0)
+	if gain > 0.0:
+		AudioServer.set_bus_volume_db(index, linear_to_db(gain))
 
 
 func _process(_delta: float) -> void:
-	if GameSettings.sound_level != _applied_level:
+	if GameSettings.revision != _applied_revision:
 		apply_volume()
 
 
@@ -180,6 +193,8 @@ func _connect_buttons(node: Node) -> void:
 	for child in node.get_children():
 		if child is BaseButton:
 			_connect_button(child as BaseButton)
+		elif child is Slider:
+			_connect_slider(child as Slider)
 		_connect_buttons(child)
 
 
@@ -188,3 +203,13 @@ func _connect_button(button: BaseButton) -> void:
 		return
 	button.set_meta("sound_connected", true)
 	button.pressed.connect(func() -> void: play("toggle" if button.toggle_mode else "click"))
+
+
+## つまみ(音量など)を離したときに音を鳴らす(新しい音量の確かめ用。音量は反映済み)。
+func _connect_slider(slider: Slider) -> void:
+	if slider.has_meta("sound_connected"):
+		return
+	slider.set_meta("sound_connected", true)
+	slider.drag_ended.connect(func(_changed: bool) -> void:
+		apply_volume()
+		play("ball", 0.8))

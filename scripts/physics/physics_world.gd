@@ -38,6 +38,20 @@ var balls: Array[BallState] = []
 var _accumulator: float = 0.0
 var _pockets: Array[PocketShape] = RailGeometry.build_pockets()
 var _rails: Array[RailCapsule] = RailGeometry.build_capsules()
+## ポケット判定を速くするため、各ポケットの値を配列に写しておく(判定は PocketShape.should_drop と同じ式。
+## 関数呼び出しを省くだけで結果は変わらない)。
+var _pocket_centers: PackedVector2Array = PackedVector2Array()
+var _pocket_outwards: PackedVector2Array = PackedVector2Array()
+var _pocket_laterals: PackedVector2Array = PackedVector2Array()
+var _pocket_half_widths: PackedFloat64Array = PackedFloat64Array()
+
+
+func _init() -> void:
+	for pocket in _pockets:
+		_pocket_centers.append(pocket.mouth_center)
+		_pocket_outwards.append(pocket.outward)
+		_pocket_laterals.append(pocket.outward.orthogonal())
+		_pocket_half_widths.append(pocket.mouth_half_width)
 
 
 ## 物理演算の対象ボールを設定する(状態は呼び出し側と共有する)。
@@ -127,9 +141,12 @@ func _substep(sub_dt: float) -> void:
 	for state in balls:
 		if not state.is_pocketed:
 			FrictionModel.apply(state, sub_dt)
-	# 6. 縁で遅くなった(止まった)ボールも落とす(止まると次の刻みが来ないので、摩擦の後にも見る)
+	# 6. 縁で遅くなった(止まった)ボールも落とす(止まると次の刻みが来ないので、摩擦の後にも見る)。
+	#    摩擦は位置を変えないので、3. の後で新しく落ちうるのは縁の判定(遅いとき)だけ。速いボールは見なくてよい
+	#    (境目の丸めで判定が変わらないよう、少しだけ広めに通す。通した後の判定は _check_pocket の中で厳密に行う)
+	var lip_speed_sq: float = TableGeometry.POCKET_LIP_FALL_SPEED * TableGeometry.POCKET_LIP_FALL_SPEED * 1.001
 	for state in balls:
-		if not state.is_pocketed:
+		if not state.is_pocketed and state.velocity.length_squared() <= lip_speed_sq:
 			_check_pocket(state)
 
 
@@ -228,8 +245,13 @@ func _compare_contacts(x: Dictionary, y: Dictionary) -> bool:
 
 func _check_pocket(state: BallState) -> void:
 	var speed: float = state.velocity.length()
-	for pocket in _pockets:
-		if pocket.should_drop(state.position, speed):
+	var lip_ok: bool = speed <= TableGeometry.POCKET_LIP_FALL_SPEED
+	for i in range(_pocket_centers.size()):
+		# PocketShape.should_drop と同じ判定: 口の線から DROP_DEPTH 以上奥、または(遅ければ)口の線を越えて口の幅の内側
+		var rel: Vector2 = state.position - _pocket_centers[i]
+		var depth: float = rel.dot(_pocket_outwards[i])
+		if depth >= TableGeometry.POCKET_DROP_DEPTH or (
+				lip_ok and depth > 0.0 and absf(rel.dot(_pocket_laterals[i])) <= _pocket_half_widths[i]):
 			state.is_pocketed = true
 			state.velocity = Vector2.ZERO
 			state.spin = Vector2.ZERO

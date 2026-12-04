@@ -16,6 +16,10 @@ var _view_rect: Rect2 = Rect2()
 @onready var _view: TableView3D = $"../View3D/SubViewport/TableView3D"
 
 
+## 前のフレームでタグを描いていたか。
+var _drew_content: bool = false
+
+
 func _ready() -> void:
 	modulate.a = OVERLAY_ALPHA
 
@@ -27,7 +31,11 @@ func _process(_delta: float) -> void:
 	show_hover_ring = _source.show_hover_ring
 	_next_pulse_time = _source._next_pulse_time
 	_view_rect = _container.get_global_rect()
-	queue_redraw()
+	# 何も出していない間は描き直さない(出していたものを消すときは1回だけ描き直す)
+	var has_content: bool = visible and (target != null or next_target != null)
+	if has_content or _drew_content:
+		queue_redraw()
+	_drew_content = has_content
 
 
 func _ball_on_canvas(state: BallState) -> Variant:
