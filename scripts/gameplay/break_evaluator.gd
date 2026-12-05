@@ -19,7 +19,6 @@ const POCKET_FULL: int = 2
 ## 評価の境目(点数)。WEAK のブレイクはチュートリアルの対象。
 const FAIR_SCORE: int = 35
 const GOOD_SCORE: int = 60
-const GRADE_NAMES: Array[String] = ["WEAK", "FAIR", "GOOD"]
 
 
 ## before: 打つ前の位置(ball_id -> Vector2。的球のラックの中心を求めるのに使う)。

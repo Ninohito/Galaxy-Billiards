@@ -5,7 +5,7 @@ extends Node
 ## 本番の試合の直近 HISTORY_SIZE 本のショットを記録しておき(打つ直前の状態・ShotData・軌跡・ファウル)、
 ## REFRAIN モードでは、ショットのタイムラインを行き来しながら打ち直したり、見返したり(REPLAY)できる。
 ##   - REFRAIN モードは本番とは別の練習場: 入るときに本番の盤面を記録し、抜けると本番の盤面に戻す。
-##     モード中のショットは本番の履歴にも、本番の試合の数(live_shot_count)にも入らない(APPLY したときだけ入る)。
+##     モード中のショットは本番の履歴に入らない(APPLY したときだけ入る)。
 ##   - タイムライン(timeline): ショットの並び(古い順)。モードに入ると本番の履歴(最大3本)で作る。
 ##     position(0〜timeline.size())が今いる盤面: position < size なら timeline[position] を打つ前、= size なら最後のショットの後。
 ##       - back(左矢印): 1つ前の盤面へ(本番の古いショットの前まで遡れる)。ショット中なら、そのショットを打つ前に戻る。
@@ -41,8 +41,6 @@ const TRAIL_MIN_STEP: float = 1.0 * TableGeometry.WORLD_SCALE
 
 ## 本番のショットの履歴(新しい順)。{ "snapshot", "data": ShotData, "trails", "fouls": Array }。
 var history: Array[Dictionary] = []
-## このラックで本番のショットが何本終わったか(REFRAIN ボタンの明滅に使う)。R で 0 に戻る。
-var live_shot_count: int = 0
 var mode_active: bool = false
 ## 今の盤面から打つショットが本番の何本前のショットか(1 = 1つ前)。練習のショットの上にいるときは 0。
 var mode_index: int = 0
@@ -219,14 +217,12 @@ func apply() -> Dictionary:
 	if not can_apply():
 		return {}
 	var applied: Dictionary = timeline[position - 1]
-	var live_before: int = history.size()
 	var new_history: Array[Dictionary] = []
 	for i in range(position - 1, maxi(position - HISTORY_SIZE, 0) - 1, -1):
 		var step: Dictionary = timeline[i]
 		new_history.append({"snapshot": step["snapshot"], "data": step["data"],
 				"trails": step["trails"], "fouls": step["fouls"]})
 	history = new_history
-	live_shot_count = maxi(live_shot_count - live_before, 0) + position
 	# REPLAY のスクラッチで待っていた手球は、本番に戻る前に戻す(ファウルなので手球は動かせる状態のまま)
 	_game.respawn_pending_cue_ball()
 	_leave_mode()
@@ -350,7 +346,6 @@ func _on_shot_evaluated(fouls: Array[NineBallRules.FoulReason]) -> void:
 	if history.size() > HISTORY_SIZE:
 		history.resize(HISTORY_SIZE)
 	_pending_live = {}
-	live_shot_count += 1
 	history_changed.emit()
 
 
@@ -388,7 +383,6 @@ func _on_attempt_evaluated(fouls: Array[NineBallRules.FoulReason]) -> void:
 
 func _on_balls_reset() -> void:
 	history.clear()
-	live_shot_count = 0
 	_pending_live = {}
 	_trails = {}
 	_recording = false

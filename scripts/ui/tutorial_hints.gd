@@ -1,7 +1,7 @@
 class_name TutorialHints
 extends RefCounted
 ## チュートリアルの案内の文(REFRAIN 画面の ADVICE に出す)。TutorialAdvisor の理由をジャンルに分け、題と解説を返す。
-## 簡易版(ユーザー指示: 後で設計し直す)。文は英語(UI の表記に合わせる。日本語版は今後)。
+## 簡易版(ユーザー指示: 後で設計し直す)。文は英語で書き、日本語は assets/i18n/ja.po の訳を表示する(1行23字まで)。
 ## 1行は約46文字まで(ADVICE の幅 372px、16px の文字の半角は 8px)。3行まで。
 
 enum Genre { FOUL, POCKETING, SPEED, POSITION, BREAK }
