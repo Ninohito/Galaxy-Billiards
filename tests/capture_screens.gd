@@ -1,14 +1,25 @@
 extends SceneTree
 ## 画面の見た目を確かめるためのキャプチャ(ウィンドウを開いて実行する。--headless では描画されない)。
 ## 3D表示・2D表示・SETTINGS を開いた画面、ブレイク後に REFRAIN に入った画面(軌跡)を build/screen_*.png に保存する。
-## 実行: <Godot> --path . -s res://tests/capture_screens.gd
+## 実行: <Godot> --path . -s res://tests/capture_screens.gd(日本語: 末尾に -- ja。build/screen_ja_*.png に保存。設定は保存しない)
 
 
 func _init() -> void:
 	_run.call_deferred()
 
 
+var _prefix: String = ""
+
+
 func _run() -> void:
+	GameSettings.ensure_loaded()
+	var saved_language: String = GameSettings.language
+	if "ja" in OS.get_cmdline_user_args():
+		GameSettings.language = "ja"
+		_prefix = "ja_"
+	else:
+		GameSettings.language = "en"
+	GameSettings.apply_engine()
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await _frames(90)
@@ -49,15 +60,26 @@ func _run() -> void:
 	_save("refrain_menu")
 	(main.get_node("GameUI/RefrainPanel") as Node).call("close")
 	var dialog: Node = main.get_node("GameUI/RefrainApplyDialog")
-	dialog.call("set_message", "THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS.\n2 LATER SHOTS IN THE GAME ARE DISCARDED.")
+	dialog.call("set_message", tr("THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS.") + "\n"
+			+ tr("%d LATER SHOTS IN THE GAME ARE DISCARDED.") % 2)
 	dialog.call("open")
 	await _frames(10)
 	_save("apply_dialog")
 	dialog.call("close")
-	ui._foul_label.text = "FOUL : NO BALL CONTACT / SCRATCH"
+	ui._foul_label.text = ui._foul_message([NineBallRules.FoulReason.NO_BALL_CONTACT, NineBallRules.FoulReason.SCRATCH])
 	ui._foul_panel.visible = true
 	await _frames(5)
 	_save("foul")
+	# REFRAIN メニュー(ADVICE)
+	ui._exit_refrain()
+	await _frames(5)
+	ui._sync_refrain_panel()
+	(main.get_node("GameUI/RefrainPanel") as Node).call("open")
+	await _frames(10)
+	_save("refrain_advice")
+	(main.get_node("GameUI/RefrainPanel") as Node).call("close")
+	GameSettings.language = saved_language
+	GameSettings.apply_engine()
 	quit()
 
 
@@ -68,6 +90,6 @@ func _frames(count: int) -> void:
 
 func _save(name: String) -> void:
 	var image: Image = root.get_texture().get_image()
-	var path: String = ProjectSettings.globalize_path("res://build/screen_%s.png" % name)
+	var path: String = ProjectSettings.globalize_path("res://build/screen_%s%s.png" % [_prefix, name])
 	image.save_png(path)
 	print("saved %s (%dx%d)" % [path, image.get_width(), image.get_height()])

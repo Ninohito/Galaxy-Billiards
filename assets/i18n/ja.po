@@ -1,0 +1,387 @@
+# Japanese UI text for GALAXY BILLIARDS. msgid = the English text shown in the UI (Localization).
+# Lines are kept short to fit each box (16px full-width = 2 half-width chars).
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "GALAXY BILLIARDS"
+msgstr "銀河撞球"
+
+msgid "SETTINGS"
+msgstr "設定"
+
+msgid "REFRAIN"
+msgstr "リフレイン"
+
+msgid "TAB: 2D VIEW"
+msgstr "TAB: 2D表示"
+
+msgid "TAB: 3D VIEW"
+msgstr "TAB: 3D表示"
+
+msgid "AIM"
+msgstr "照準"
+
+msgid "CUE"
+msgstr "キュー"
+
+msgid "MAP ON"
+msgstr "マップ ON"
+
+msgid "MAP OFF"
+msgstr "マップ OFF"
+
+msgid "ASSIST ON"
+msgstr "補助線 ON"
+
+msgid "ASSIST OFF"
+msgstr "補助線 OFF"
+
+msgid "%.1f deg"
+msgstr "%.1f 度"
+
+msgid "STROKING"
+msgstr "ストローク中"
+
+msgid "PLACING  CLICK: PLACE"
+msgstr "手球を移動中  クリック:置く"
+
+msgid "IN HAND  CLICK CUE BALL"
+msgstr "フリーボール  手球をクリック"
+
+msgid "CUE  DRAG:SPIN  MID:PIVOT"
+msgstr "キュー  ドラッグ:撞点  中:支点"
+
+msgid "VIEW  MID-DRAG  CLICK:CUE"
+msgstr "視点  中ドラッグ  クリック:キュー"
+
+msgid "MAP  CLICK TABLE: 3D CUE"
+msgstr "マップ  台をクリック:3Dキュー"
+
+msgid "LOCKED  WHEEL: FINE"
+msgstr "固定  ホイール:微調整"
+
+msgid "FREE  CLICK: LOCK"
+msgstr "自由  クリック:固定"
+
+msgid "SPIN"
+msgstr "撞点"
+
+msgid "R-CLICK\nRESET"
+msgstr "右クリック\nリセット"
+
+msgid "POWER"
+msgstr "強さ"
+
+msgid "SHOOT"
+msgstr "ショット"
+
+msgid "STOP"
+msgstr "ストップ"
+
+msgid "SHOOT: START GAUGE"
+msgstr "ショット:ゲージ開始"
+
+msgid "SHOOT  /  DRAG: LIMIT %d%%"
+msgstr "ショット / ドラッグ:上限 %d%%"
+
+msgid "SHOOTING..."
+msgstr "ショット中..."
+
+msgid " CLICK: STOP & FIRE"
+msgstr " クリック:止めて打つ"
+
+msgid "ESC: CANCEL"
+msgstr "ESC:中止"
+
+msgid "%s CUE"
+msgstr "%sキュー"
+
+msgid "PLAY"
+msgstr "プレイ"
+
+msgid "BREAK"
+msgstr "ブレイク"
+
+msgid "JUMP"
+msgstr "ジャンプ"
+
+msgid "[ SHOT PREVIEW ]"
+msgstr "[ ショットの内容 ]"
+
+msgid "%s CUE   AIM %.1f deg   SPIN X%s Y%s   POWER %s"
+msgstr "%sキュー   照準 %.1f度   撞点 X%s Y%s   強さ %s"
+
+msgid "FOUL"
+msgstr "ファウル"
+
+msgid "FOUL : "
+msgstr "ファウル : "
+
+msgid "NO BALL CONTACT"
+msgstr "空振り"
+
+msgid "WRONG FIRST CONTACT"
+msgstr "最初に違う球"
+
+msgid "SCRATCH"
+msgstr "スクラッチ"
+
+msgid "PICK A SHOT TO PRACTICE FROM THE SAME LAYOUT.\nTHE GAME WAITS UNTIL YOU EXIT REFRAIN."
+msgstr "練習するショットを選ぶと、同じ配置から\n打ち直せます。抜けるまで試合は止まります。"
+
+msgid "1 SHOT AGO"
+msgstr "1つ前"
+
+msgid "2 SHOTS AGO"
+msgstr "2つ前"
+
+msgid "3 SHOTS AGO"
+msgstr "3つ前"
+
+msgid "EXIT REFRAIN  (BACK TO THE GAME)"
+msgstr "リフレインを終える(試合に戻る)"
+
+msgid "IN REFRAIN: RETRY (BACKSPACE) / REPLAY / TRAIL\nTOOLS APPEAR UNDER THE REFRAIN BUTTON."
+msgstr "リフレイン中は、戻る・進む・リプレイ・軌跡の\nボタンがリフレインボタンの下に出ます。"
+
+msgid "CLOSE"
+msgstr "閉じる"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "NO CONTACT"
+msgstr "空振り"
+
+msgid "WRONG FIRST"
+msgstr "違う球"
+
+msgid "ADVICE"
+msgstr "アドバイス"
+
+msgid "POCKETING"
+msgstr "入れる"
+
+msgid "SPEED"
+msgstr "強さ"
+
+msgid "POSITION"
+msgstr "位置取り"
+
+msgid "WRONG BALL FIRST"
+msgstr "違う球に先に当てた"
+
+msgid "NO BALL HIT"
+msgstr "空振り"
+
+msgid "NO BALL IN"
+msgstr "入らなかった"
+
+msgid "TOO STRONG"
+msgstr "強すぎる"
+
+msgid "BLOCKED PATH"
+msgstr "道がふさがれている"
+
+msgid "STRAIGHT AT A RAIL BALL"
+msgstr "レール際の球に真正面"
+
+msgid "THIN CUT"
+msgstr "薄すぎる"
+
+msgid "WEAK BREAK"
+msgstr "弱いブレイク"
+
+msgid "THE CUE BALL FELL INTO A POCKET.\nUSE LESS POWER, OR HIT BELOW CENTER (SPIN)\nTO STOP OR DRAW THE CUE BALL."
+msgstr "手球がポケットに落ちました。\n力を弱めるか、下を撞いて(撞点)\n手球を止める・引くようにしましょう。"
+
+msgid "THE CUE BALL HIT ANOTHER BALL FIRST.\nIN 9-BALL, ALWAYS HIT THE LOWEST NUMBER FIRST.\nTHE BLINKING RING MARKS THAT BALL."
+msgstr "手球が先に別の球に当たりました。\n9ボールでは、いちばん小さい番号の球に\n先に当てます。明滅する輪がその球です。"
+
+msgid "THE CUE BALL TOUCHED NO OBJECT BALL.\nAIM AT THE LOWEST NUMBER BALL. IF THE WAY IS\nBLOCKED, BOUNCE OFF A CUSHION."
+msgstr "手球がどの的球にも当たりませんでした。\nいちばん小さい番号の球を狙いましょう。\n道がふさがれていたらクッションを使います。"
+
+msgid "NO BALL WENT INTO A POCKET.\nCHECK THE GHOST BALL AND THE OBJECT BALL'S\nLINE (ASSIST), THEN TRY THE SAME SHOT AGAIN."
+msgstr "どの球もポケットに入りませんでした。\n補助線のゴーストボールと的球の進む向きを\n確かめて、同じショットを打ち直しましょう。"
+
+msgid "A BALL ROLLED OVER A TABLE LENGTH, AND\nNOTHING WENT IN. SOFTER SHOTS ARE EASIER TO\nAIM, AND THE CUE BALL STAYS UNDER CONTROL."
+msgstr "球が台の長さ以上転がり、何も入りませんでした。\n弱めのショットのほうが狙いやすく、\n手球も思った場所に止めやすくなります。"
+
+msgid "ANOTHER BALL BLOCKS THE WAY TO THE NEXT BALL.\nRETRY AND THINK WHERE THE CUE BALL STOPS:\nCHANGE THE POWER OR THE SPIN."
+msgstr "次の球への道を、ほかの球がふさいでいます。\n打ち直して、手球の止まる場所を考えましょう。\n強さや撞点を変えてみます。"
+
+msgid "THE NEXT BALL IS ON A RAIL, AND THE CUE BALL\nFACES THAT RAIL FROM FAR AWAY. HARD TO POCKET.\nLEAVE THE CUE BALL CLOSER, ALONG THE RAIL."
+msgstr "次の球がレール際にあり、手球がそのレールに\n遠くから真正面です。入れにくい形です。\n手球をレールに沿った近い位置に止めましょう。"
+
+msgid "THE NEXT BALL NEEDS A VERY THIN CUT (70 DEG+)\nINTO EVERY POCKET. LEAVE THE CUE BALL WHERE\nTHE SHOT IS STRAIGHTER."
+msgstr "次の球は、どのポケットへも70度以上の\nとても薄いカットになります。もっとまっすぐ\n狙える位置に手球を止めましょう。"
+
+msgid "THE RACK DID NOT SPREAD MUCH.\nUSE THE BREAK CUE WITH MORE POWER, AND HIT\nTHE 1 BALL FULL."
+msgstr "ラックがあまり散らばりませんでした。\nブレイクキューで強めに、1番の球に\n厚く当てましょう。"
+
+msgid "TUTORIAL IS OFF"
+msgstr "チュートリアルはオフです"
+
+msgid "TURN IT ON IN SETTINGS > GAME\nTO SEE ADVICE AFTER EACH SHOT."
+msgstr "設定 > ゲーム でオンにすると、\nショットごとにアドバイスが出ます。"
+
+msgid "NO ADVICE"
+msgstr "アドバイスなし"
+
+msgid "NOTHING TO POINT OUT IN THE LAST SHOT."
+msgstr "直前のショットに指摘はありません。"
+
+msgid "REPLAY"
+msgstr "リプレイ"
+
+msgid "APPLY"
+msgstr "本番にする"
+
+msgid "TRAIL ON"
+msgstr "軌跡 ON"
+
+msgid "TRAIL OFF"
+msgstr "軌跡 OFF"
+
+msgid "SLOW (SOON)"
+msgstr "スロー(予定)"
+
+msgid "STEP (SOON)"
+msgstr "コマ送り(予定)"
+
+msgid "MARKS (SOON)"
+msgstr "印(予定)"
+
+msgid "LAYOUT (SOON)"
+msgstr "配置(予定)"
+
+msgid "REPLAY %d/%d"
+msgstr "リプレイ %d/%d"
+
+msgid "SHOT -%d  %d/%d"
+msgstr "%dつ前  %d/%d"
+
+msgid "STEP %d/%d"
+msgstr "練習 %d/%d"
+
+msgid "BACK (BKSP)"
+msgstr "戻る (BKSP)"
+
+msgid "FORWARD (SHIFT+BKSP)"
+msgstr "進む (SHIFT+BKSP)"
+
+msgid "APPLY THIS SHOT?"
+msgstr "このショットを本番にしますか?"
+
+msgid "THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS."
+msgstr "台の上の結果が、そのまま本番になります。\nリフレインは終わります。"
+
+msgid "1 LATER SHOT IN THE GAME IS DISCARDED."
+msgstr "本番のその後のショット1本は消えます。"
+
+msgid "%d LATER SHOTS IN THE GAME ARE DISCARDED."
+msgstr "本番のその後のショット%d本は消えます。"
+
+msgid "CANCEL"
+msgstr "やめる"
+
+msgid "GAME"
+msgstr "ゲーム"
+
+msgid "DISPLAY"
+msgstr "表示"
+
+msgid "SOUND"
+msgstr "サウンド"
+
+msgid "PERFORMANCE"
+msgstr "軽量化"
+
+msgid "CREDITS"
+msgstr "クレジット"
+
+msgid "TUTORIAL"
+msgstr "チュートリアル"
+
+msgid "HINTS FOR BEGINNERS. THE REFRAIN BUTTON BLINKS\nAFTER A SHOT WORTH PRACTICING AGAIN."
+msgstr "初心者向けの案内。練習し直すとよいショットの後に\nリフレインボタンが明滅します。"
+
+msgid "LANGUAGE"
+msgstr "言語 (LANGUAGE)"
+
+msgid "ENGLISH / JAPANESE."
+msgstr "英語 / 日本語。"
+
+msgid "AUTO OVERVIEW AFTER SHOT (3D)"
+msgstr "ショット後に自動で俯瞰 (3D)"
+
+msgid "AFTER THE SHOT, THE 3D CAMERA PULLS UP\nTO SHOW THE WHOLE TABLE UNTIL BALLS STOP."
+msgstr "打った後、球が止まるまで3Dのカメラが\n引いて台全体を映します。"
+
+msgid "HIDE MAP DURING SHOT (3D)"
+msgstr "ショット中はマップを隠す (3D)"
+
+msgid "HIDE THE 2D MAP OVERLAY FROM THE STROKE\nUNTIL ALL BALLS STOP."
+msgstr "ストロークから全部の球が止まるまで、\n2Dのマップ表示を隠します。"
+
+msgid "CUE CAMERA ASSIST (3D)"
+msgstr "キュー操作の視点補助 (3D)"
+
+msgid "IN CUE MODE THE CAMERA RETURNS BEHIND THE CUE,\nMOVES A LITTLE (RIGHT-DRAG / ARROWS), EASES BACK."
+msgstr "キュー操作中は視点がキューの真後ろに戻り、\n少しだけ動かせて(右ドラッグ/矢印)、ゆっくり戻ります。"
+
+msgid "OFF"
+msgstr "オフ"
+
+msgid "ON"
+msgstr "オン"
+
+msgid "MASTER"
+msgstr "全体"
+
+msgid "OVERALL VOLUME."
+msgstr "全体の音量。"
+
+msgid "SOUND EFFECTS"
+msgstr "効果音"
+
+msgid "BALLS, CUSHIONS, POCKETS, CUES AND BUTTONS."
+msgstr "球・クッション・ポケット・キュー・ボタンの音。"
+
+msgid "MUSIC"
+msgstr "音楽"
+
+msgid "BACKGROUND MUSIC (NOT AVAILABLE YET)."
+msgstr "BGM(まだありません)。"
+
+msgid "FRAME RATE LIMIT"
+msgstr "フレームレートの上限"
+
+msgid "LOWER = LIGHTER. THE BALLS MOVE THE SAME\n(PHYSICS RUNS AT A FIXED RATE)."
+msgstr "低いほど軽くなります。球の動きは変わりません\n(物理は一定の間隔で計算します)。"
+
+msgid "NO LIMIT"
+msgstr "上限なし"
+
+msgid "MAP REFRESH (3D)"
+msgstr "マップの描き直し (3D)"
+
+msgid "HALF: THE 2D MAP OVERLAY IN THE 3D VIEW\nIS REDRAWN EVERY OTHER FRAME."
+msgstr "半分: 3D表示中の2Dマップを\n1フレームおきに描き直します。"
+
+msgid "FULL"
+msgstr "毎回"
+
+msgid "HALF"
+msgstr "半分"
+
+msgid "TIP: TURNING THE MAP OFF (MAP BUTTON IN AIM)\nIS THE LIGHTEST FOR THE 3D VIEW."
+msgstr "ヒント: マップをオフ(照準のマップボタン)にすると\n3D表示がいちばん軽くなります。"
+
+msgid "MOVE CUE BALL: CLOSE THIS AND PICK UP THE CUE BALL.\nBEFORE THE BREAK: BEHIND THE HEAD STRING ONLY."
+msgstr "手球を動かす: この画面を閉じて手球を持ちます。\nブレイク前はヘッドストリングより手前だけ。"
+
+msgid "MOVE"
+msgstr "動かす"

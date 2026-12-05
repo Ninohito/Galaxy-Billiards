@@ -104,6 +104,10 @@ func _build_pages() -> void:
 			"HINTS FOR BEGINNERS. THE REFRAIN BUTTON BLINKS\nAFTER A SHOT WORTH PRACTICING AGAIN.",
 			func() -> bool: return GameSettings.tutorial_mode,
 			func(v: bool) -> void: GameSettings.tutorial_mode = v)
+	y = _add_choice(_pages[0], y, "LANGUAGE", "ENGLISH / JAPANESE.",
+			Localization.NAMES,
+			func() -> int: return Localization.index_of(GameSettings.language),
+			func(v: int) -> void: GameSettings.language = Localization.LANGUAGES[v])
 	# DISPLAY
 	y = 0.0
 	y = _add_switch(_pages[1], y, "AUTO OVERVIEW AFTER SHOT (3D)",

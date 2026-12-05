@@ -25,11 +25,11 @@
 
 ## 設計上の決定事項
 - 物理演算は固定時間刻み(目安120Hz)で、描画FPSに依存させない。
-- 論理解像度は 960x540(viewportストレッチ。ウィンドウ既定 1920x1080)。以前は 640x360。UIの文字は今は英語表記(日本語版は今後)。
+- 論理解像度は 960x540(viewportストレッチ。ウィンドウ既定 1920x1080)。以前は 640x360。UIの文字は英語 / 日本語を切り替えられる(下の「言語」)。
 - フォント(ユーザー指示): 本文・数値・ボタンは DotGothic16(16px)、英語の見出し(タイトル・モジュール名・画面の題・SHOOT)は Silkscreen Bold(16px)。どちらも OFL 1.1(`assets/fonts/` にライセンス文、README と SETTINGS の CREDITS に記載)。
   - テーマ `assets/ui/ui_theme.tres`(project.godot の gui/theme/custom)。既定のフォントと大きさ16、行間 -4。見出しは型の派生 `HeadingLabel` / `HeadingButton`(`theme_type_variation`)。シーンやスクリプトで font_size を個別に上書きしない。
   - ドット絵として描くため、インポートはアンチエイリアス・ヒンティング・サブピクセル配置をすべてオフ。DotGothic16 は 16px(の整数倍)以外では崩れるので、他の大きさを使わない。DotGothic16 は日本語を含むため約2MB(Web 版が少し重くなる)。
-  - 日本語版では見出しも DotGothic16 にする予定(Silkscreen は英字だけ)。
+  - 日本語のときは見出しも DotGothic16 にする(Silkscreen は英字だけ。`Localization.apply` がテーマの HeadingLabel / HeadingButton のフォントを差し替える)。
 - 世界の縮尺 `TableGeometry.WORLD_SCALE`(1.5、ユーザー指示 B: 解像度を上げ、台・ボール・物理を1.5倍にして、ドット絵を高い解像度でそのまま描く)。
   - 長さ(px)・速さ(px/s)・加速度(px/s²)の定数はすべて「縮尺1.0のときの値 × WORLD_SCALE」で書く(物理・ショットの初速・摩擦・ポケット・ラック・音のしきい値・カメラ距離・3Dの寸法・描画の隙間など)。時間と角度は掛けない。こうすると動きが相似になり、打ち心地(時間・強さ・回転の効き)は変わらない。
   - 描画の目盛り・隙間など整数ピクセルにしたいものは `TableGeometry.px(縮尺1.0のpx)`。1px の線の太さはそのまま(細かく描ける)。
@@ -105,7 +105,8 @@
 
 ## ヘッドレス検証(tests/)
 - `tests/scale_equivalence.gd`: 縮尺を変えても動きが相似か確かめる記録(上の「設計上の決定事項」の世界の縮尺)。縮尺を変えて2回流し、出力を比べる。
-- `tests/capture_screens.gd`: ウィンドウを開いて 3D・2D・SETTINGS・ブレイク後の REFRAIN(軌跡 2D/3D・メニュー・APPLY の確認)・ファウル表示の画面を `build/screen_*.png` に保存する(--headless では描画されない。モーダルを開いている間は tree が止まるので、ボタンの弾むアニメーションが途中で写ることがある)。
+- `tests/localization.gd`: 日本語表示(訳されていない英語・枠からのはみ出し・英語に戻せること)。
+- `tests/capture_screens.gd`: ウィンドウを開いて 3D・2D・SETTINGS・ブレイク後の REFRAIN(軌跡 2D/3D・メニュー・APPLY の確認)・ファウル表示・REFRAIN メニューの ADVICE の画面を `build/screen_*.png` に保存する(末尾に `-- ja` で日本語、`build/screen_ja_*.png`。--headless では描画されない。モーダルを開いている間は tree が止まるので、ボタンの弾むアニメーションが途中で写ることがある)。
 - `tests/view_switch.gd`: 本番の2Dではキューを操作できず3Dに切り替わること、REFRAIN 中は2Dで操作できること、Shift の俯瞰でマップを隠すことを確認する。
 - `tests/physics_soak.gd`: ランダム300ショットで、すり抜け・NaN・停止しない・静止時の重なりを検出する。
 - `tests/game_flow.gd`: main.tscn を使い、正しいブレイク / 空振り / スクラッチ復帰 / 違う球へのファーストタッチを確認する。
@@ -155,7 +156,7 @@
 - 画面上部: 左上の歯車ボタン = SETTINGS、右上の REFRAIN ボタン = REFRAIN(下の「REFRAIN」の節)。
 - 共通部分は `scripts/ui/modal_panel.gd`(開いている間は `get_tree().paused`、パネルだけ `PROCESS_MODE_ALWAYS`。CLOSE / Esc / 外側クリックで閉じる)。シーンは `scenes/ui/settings_panel.tscn` と `refrain_panel.tscn`。
 - 設定値は `scripts/settings/game_settings.gd`(static 変数、`user://settings.cfg` に保存)。表示・音・軽量化の好みだけを置き、物理・ルールの値は置かない。`save()` で `GameSettings.revision` が進み、反映する側(SoundManager など)はその変化を見て読み直す。
-- SETTINGS 画面はタブ(ユーザー指示): GAME(TUTORIAL)/ DISPLAY(表示: AUTO OVERVIEW・HIDE MAP DURING SHOT・CUE CAMERA ASSIST)/ SOUND(MASTER・SOUND EFFECTS・MUSIC のつまみ、0〜100 を5刻み)/ PERFORMANCE(軽量化)/ CREDITS(音源とGodotのライセンス表記。CREDITS.md と内容を合わせる)。MOVE CUE BALL は設定ではなく操作なので、タブの外(下)に置く。
+- SETTINGS 画面はタブ(ユーザー指示): GAME(TUTORIAL・LANGUAGE)/ DISPLAY(表示: AUTO OVERVIEW・HIDE MAP DURING SHOT・CUE CAMERA ASSIST)/ SOUND(MASTER・SOUND EFFECTS・MUSIC のつまみ、0〜100 を5刻み)/ PERFORMANCE(軽量化)/ CREDITS(音源とGodotのライセンス表記。CREDITS.md と内容を合わせる)。MOVE CUE BALL は設定ではなく操作なので、タブの外(下)に置く。
   - 各タブの行はシーンに置かず `settings_panel.gd` の `_build_pages` で組み立てる(`_add_switch` / `_add_choice` / `_add_slider`)。項目を増やすときは GameSettings と `_build_pages` に足す。シーン(`settings_panel.tscn`)は枠・タブ・ページ・下の MOVE だけ。
 - ドット絵アイコン(歯車・矢印)は `scripts/ui/pixel_icons.gd`。
 
@@ -194,6 +195,12 @@
   - 色(ユーザー指示: 色付きの球の軌跡が見づらい): 色付きの球は球の色を白へ45%寄せた明るいパステル調で、不透明度は線0.8・止まった位置0.9(手球の白は0.45・0.55のまま)。8番は白と区別できるよう薄い藤色(`RefrainTrailRenderer.trail_color` / `trail_alpha`。3Dも同じ)。
 - メニュー: `scripts/ui/refrain_panel.gd` + `scenes/ui/refrain_panel.tscn`(1〜3つ前のショットのボタンと説明 "BREAK 200%  OK" など、モード中は EXIT REFRAIN)。
 - 今後: R2 = 何を変えたかの表示・軌跡を複数回分 / R3 = SLOW・STEP・MARKS / R4 = LAYOUT(配置の記録)。
+
+## 言語(ユーザー指示: 日本語版との切り替え)
+- SETTINGS の GAME タブの LANGUAGE(ENGLISH / 日本語。`GameSettings.language` "en" / "ja"、既定 "en"、`[game]` に保存)。反映は `scripts/settings/localization.gd`(`GameSettings.apply_engine` から。`TranslationServer.set_locale` と見出しのフォント)。
+- 訳は `assets/i18n/ja.po`(project.godot の `internationalization/locale/translations`)。msgid は英語の表記そのもの。Label・Button の文字は Godot が自動で訳す(text が msgid と一致するとき)ので、シーンやスクリプトの英語はそのまま書く。数値を入れる文字は書式を先に訳す(`tr("REPLAY %d/%d") % [...]`)。キューの名前(PLAY など)・ファウルの名前も `tr`(ファウルの表示は `UIController._foul_message`)。
+- 文字を足すときは ja.po にも足す。日本語は全角が 16px(半角2文字分)なので、枠に収まるよう改行を入れる(ADVICE は1行23字、設定の説明は32字まで)。
+- 確認: `tests/localization.gd`(日本語にして各画面・ADVICE の全文を開き、訳されていない英語と枠からのはみ出しを調べ、英語に戻せることを確かめる)、`tests/capture_screens.gd -- ja`(`build/screen_ja_*.png`)。Web 版の pck に ja.po が入ることを確認済み。クレジットは英語のまま。
 
 ## チュートリアル(ユーザー指示: ビリヤードを始めたての人向け。今は REFRAIN ボタンの明滅だけ。案内の中身は今後)
 - `scripts/gameplay/tutorial_advisor.gd`(Main の TutorialAdvisor)。本番のショットが終わるたびに、案内の理由 `reasons` を求める(REFRAIN モード中のショットは見ない)。次の本番のショットを打つと消え、R でも消える。明滅させる案内が新しく出るたびに `serial` が進む(`should_blink`)。盤面と結果を読むだけで、物理・ルールは変えない(ファウルは Rule Manager の結果を使う)。

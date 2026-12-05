@@ -697,7 +697,7 @@ func _on_shot_evaluated(fouls: Array[NineBallRules.FoulReason]) -> void:
 	if _is_break_shot:
 		_is_break_shot = false
 		_return_to_play_cue = true
-	var msg: String = NineBallRules.format_foul_message(fouls)
+	var msg: String = _foul_message(fouls)
 	if msg.is_empty():
 		_clear_foul_banner()
 		return
@@ -836,6 +836,22 @@ func _sync_refrain_panel() -> void:
 	_refrain_panel.set_mode(_refrain.mode_active, _refrain.mode_index)
 
 
+## ファウルの表示(NineBallRules.format_foul_message と同じ並び。言語に合わせて訳す)。合法なら空。
+func _foul_message(fouls: Array[NineBallRules.FoulReason]) -> String:
+	if fouls.is_empty():
+		return ""
+	var parts: PackedStringArray = []
+	for reason in fouls:
+		match reason:
+			NineBallRules.FoulReason.NO_BALL_CONTACT:
+				parts.append(tr("NO BALL CONTACT"))
+			NineBallRules.FoulReason.WRONG_FIRST_CONTACT:
+				parts.append(tr("WRONG FIRST CONTACT"))
+			NineBallRules.FoulReason.SCRATCH:
+				parts.append(tr("SCRATCH"))
+	return tr("FOUL : ") + " / ".join(parts)
+
+
 ## 履歴の1本の説明(例: "BREAK 200%  OK"、"PLAY 45%  SCRATCH")。
 func _describe_shot(entry: Dictionary) -> String:
 	var data: ShotData = entry["data"]
@@ -843,13 +859,13 @@ func _describe_shot(entry: Dictionary) -> String:
 	for reason in entry["fouls"]:
 		match reason:
 			NineBallRules.FoulReason.NO_BALL_CONTACT:
-				result.append("NO CONTACT")
+				result.append(tr("NO CONTACT"))
 			NineBallRules.FoulReason.WRONG_FIRST_CONTACT:
-				result.append("WRONG FIRST")
+				result.append(tr("WRONG FIRST"))
 			NineBallRules.FoulReason.SCRATCH:
-				result.append("SCRATCH")
-	return "%s %d%%  %s" % [CueType.display_name(data.cue_kind), roundi(data.power * 100.0),
-			"OK" if result.is_empty() else "+".join(result)]
+				result.append(tr("SCRATCH"))
+	return "%s %d%%  %s" % [tr(CueType.display_name(data.cue_kind)), roundi(data.power * 100.0),
+			tr("OK") if result.is_empty() else "+".join(result)]
 
 
 func _on_refrain_shot_selected(index: int) -> void:
@@ -932,7 +948,7 @@ func _sync_to_timeline(moved_forward: bool) -> void:
 	if moved_forward and not prev.is_empty():
 		var fouls: Array[NineBallRules.FoulReason] = []
 		fouls.assign(prev["fouls"])
-		var msg: String = NineBallRules.format_foul_message(fouls)
+		var msg: String = _foul_message(fouls)
 		if not msg.is_empty():
 			_foul_label.text = msg
 			_foul_panel.visible = true
@@ -975,11 +991,12 @@ func _set_up_refrain_attempt(shot: Dictionary) -> void:
 func _confirm_apply_refrain() -> void:
 	if not _refrain.can_apply() or _stroke.is_active():
 		return
-	var note: String = "THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS."
+	var note: String = tr("THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS.")
 	var discarded: int = _refrain.discarded_live_shots()
-	if discarded > 0:
-		note += "\n%d LATER SHOT%s IN THE GAME %s DISCARDED." % [
-				discarded, "" if discarded == 1 else "S", "IS" if discarded == 1 else "ARE"]
+	if discarded == 1:
+		note += "\n" + tr("1 LATER SHOT IN THE GAME IS DISCARDED.")
+	elif discarded > 1:
+		note += "\n" + tr("%d LATER SHOTS IN THE GAME ARE DISCARDED.") % discarded
 	_refrain_apply_dialog.set_message(note)
 	_open_panel(_refrain_apply_dialog)
 
@@ -1197,7 +1214,7 @@ func _fine_adjust_aim(direction: float) -> void:
 
 
 func _refresh_labels() -> void:
-	_aim_angle_label.text = "%.1f deg" % ShotPreview.angle_degrees(aim_direction)
+	_aim_angle_label.text = tr("%.1f deg") % ShotPreview.angle_degrees(aim_direction)
 	_update_aim_style()
 	if _stroke.is_active():
 		_aim_state_label.text = "STROKING"
@@ -1214,7 +1231,7 @@ func _refresh_labels() -> void:
 		_aim_state_label.text = "LOCKED  WHEEL: FINE" if aim_locked else "FREE  CLICK: LOCK"
 	_assist_button.text = "ASSIST ON" if assist_enabled else "ASSIST OFF"
 	_map_button.text = "MAP ON" if _view_mode.map_visible else "MAP OFF"
-	_cue_button.text = "%s CUE" % CueType.display_name(cue_kind)
+	_cue_button.text = tr("%s CUE") % tr(CueType.display_name(cue_kind))
 	_spin_value_label.text = "X %s\nY %s" % [ShotPreview.signed(spin_x), ShotPreview.signed(spin_y)]
 
 	var limit: float = power_limit()
@@ -1241,7 +1258,7 @@ func _refresh_labels() -> void:
 		_power_hint_label.text = " CLICK: STOP & FIRE"
 	else:
 		_power_hint_label.text = (
-				"SHOOT  /  DRAG: LIMIT %d%%" % roundi(limit * 100.0)
+				tr("SHOOT  /  DRAG: LIMIT %d%%") % roundi(limit * 100.0)
 				if CueType.is_power_limit_adjustable(cue_kind) else "SHOOT: START GAUGE")
 	# ゲージ中は、案内の右側に ESC: CANCEL ボタンを出す(案内は左寄せ)
 	_cancel_button.visible = _gauge.running

@@ -139,7 +139,7 @@ func _show_advice() -> void:
 		_advice_body.text = "NOTHING TO POINT OUT IN THE LAST SHOT."
 		return
 	var reason: TutorialAdvisor.Reason = _advice[_advice_page]
-	_advice_title.text = "%s : %s" % [TutorialHints.GENRE_NAMES[TutorialHints.genre_of(reason)], TutorialHints.title_of(reason)]
+	_advice_title.text = "%s : %s" % [tr(TutorialHints.GENRE_NAMES[TutorialHints.genre_of(reason)]), tr(TutorialHints.title_of(reason))]
 	_advice_body.text = TutorialHints.text_of(reason)
 
 
@@ -170,4 +170,4 @@ func set_mode(active: bool, index: int) -> void:
 	for i in range(SLOT_COUNT):
 		RefrainStyle.apply_label(_shot_infos[i], active)
 		RefrainStyle.apply_button(_shot_buttons[i], active)
-		_shot_buttons[i].text = ("> " if active and index == i + 1 else "") + _shot_titles[i]
+		_shot_buttons[i].text = ("> " if active and index == i + 1 else "") + tr(_shot_titles[i])
