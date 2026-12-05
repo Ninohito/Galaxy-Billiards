@@ -18,10 +18,15 @@ const NEXT_MIN_RADIUS_SCALE: float = 1.18
 const NEXT_MAX_RADIUS_SCALE: float = 1.45
 const NEXT_LINE_WIDTH: float = 1.0
 
-const GLYPH_SCALE: int = 2
-const PADDING: int = 2
+## 大きさは縮尺 1.0 のときの値に TableGeometry.WORLD_SCALE を掛けて整数にしたもの(1.5 で番号3倍・余白3px・間隔8px)。
+var GLYPH_SCALE: int = TableGeometry.px(2.0)
+var PADDING: int = TableGeometry.px(2.0)
 ## 球とタグの間隔(px)。
-const GAP: int = 5
+var GAP: int = TableGeometry.px(5.0)
+## "NEXT : n" の文字の1ドットの大きさ。
+var NEXT_GLYPH: int = TableGeometry.px(1.0)
+## ホバー用の点線リングの、球からの離れ具合(px)。
+var HOVER_RING_GAP: float = float(TableGeometry.px(3.0))
 
 const GLYPHS: Dictionary = {
 	"N": ["#.#", "##.", "###", ".##", "#.#"],
@@ -117,7 +122,7 @@ func _draw_hover_indicator(state: BallState, at: Vector3) -> void:
 	var r: int = int(at.z)
 	# 正式ターゲット(白い円)と重なる場合はホバー用リングを出さず、優先順位1の白円を保つ
 	if show_hover_ring:
-		PixelDraw.dotted_ring(self, center, float(r) + 3.0, TAG_TEXT)
+		PixelDraw.dotted_ring(self, center, float(r) + HOVER_RING_GAP, TAG_TEXT)
 
 	var w: int = 3 * GLYPH_SCALE + PADDING * 2 + 2
 	var h: int = 5 * GLYPH_SCALE + PADDING * 2 + 2
@@ -150,9 +155,10 @@ func _draw_next_indicator(state: BallState, at: Vector3) -> void:
 	)
 
 	# "NEXT : n" (1pxピクセルフォント)
-	var text_w: int = 3 + 1 + 3 + 1 + 3 + 1 + 3 + 2 + 1 + 2 + 3  # 23px
+	var g: int = NEXT_GLYPH
+	var text_w: int = (3 + 1 + 3 + 1 + 3 + 1 + 3 + 2 + 1 + 2 + 3) * g  # 23ドット
 	var w: int = text_w + PADDING * 2 + 2
-	var h: int = 5 + PADDING * 2 + 2
+	var h: int = 5 * g + PADDING * 2 + 2
 	var left: int = _clamp_tag_left(center.x - int(float(w) * 0.5), w)
 	var top: int = center.y - r - GAP - h
 	var above: bool = top >= int(_tag_bounds().position.y)
@@ -164,12 +170,12 @@ func _draw_next_indicator(state: BallState, at: Vector3) -> void:
 	var gx: int = left + 1 + PADDING
 	var gy: int = top + 1 + PADDING
 	for ch in ["N", "E", "X", "T"]:
-		_draw_glyph(gx, gy, GLYPHS[ch], 1, NEXT_TEXT)
-		gx += 4
-	gx += 1
-	_draw_glyph(gx, gy, GLYPHS[":"], 1, NEXT_TEXT)
-	gx += 3
-	_draw_glyph(gx, gy, BallRenderer.DIGITS[state.ball_id], 1, NEXT_TEXT)
+		_draw_glyph(gx, gy, GLYPHS[ch], g, NEXT_TEXT)
+		gx += 4 * g
+	gx += g
+	_draw_glyph(gx, gy, GLYPHS[":"], g, NEXT_TEXT)
+	gx += 3 * g
+	_draw_glyph(gx, gy, BallRenderer.DIGITS[state.ball_id], g, NEXT_TEXT)
 
 	_draw_pointer(clampi(center.x, left + 2, left + w - 3), top, h, above, NEXT_BORDER)
 

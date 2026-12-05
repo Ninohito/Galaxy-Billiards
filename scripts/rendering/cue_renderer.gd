@@ -6,10 +6,10 @@ extends Node2D
 ## 各部位を分離して描画しているため、色・模様・比率の差し替えが容易。
 
 ## 構え状態における手球中心からキュー先端までの標準距離(px)。
-const REST_TIP_DISTANCE: float = TableGeometry.BALL_RADIUS + 4.0
+const REST_TIP_DISTANCE: float = TableGeometry.BALL_RADIUS + 4.0 * TableGeometry.WORLD_SCALE
 ## 実寸に基づく太さ(px。キューの種類ごとに CueType.thickness_scale を掛ける): 先端約12.4mm(約2.6px) → バットエンド約31mm(約6.5px)。
-const TIP_THICKNESS: float = 2.6
-const BUTT_THICKNESS: float = 6.5
+const TIP_THICKNESS: float = 2.6 * TableGeometry.WORLD_SCALE
+const BUTT_THICKNESS: float = 6.5 * TableGeometry.WORLD_SCALE
 
 ## 各部位の色設定(後から変更しやすいよう部位別に定義)。
 const COLORS: Dictionary = {
@@ -89,8 +89,8 @@ const PART_FOREARM_END: float = 0.585
 const PART_GRIP_END: float = 0.895
 const PART_SLEEVE_END: float = 0.985
 
-const LATTICE_PITCH_PX: float = 7.0
-const SHADOW_OFFSET: Vector2 = Vector2(1.0, 2.0)
+const LATTICE_PITCH_PX: float = 7.0 * TableGeometry.WORLD_SCALE
+const SHADOW_OFFSET: Vector2 = Vector2(1.0, 2.0) * TableGeometry.WORLD_SCALE
 const DISSOLVE_SHADER: Shader = preload("res://shaders/cue_dissolve.gdshader")
 
 var cue_visible: bool = false
@@ -127,6 +127,7 @@ func _ready() -> void:
 	visible = false
 	_dissolve_material = ShaderMaterial.new()
 	_dissolve_material.shader = DISSOLVE_SHADER
+	_dissolve_material.set_shader_parameter("pixel_size", 1.5 * TableGeometry.WORLD_SCALE)
 	_beam_layer = CueDissolveBeam.new()
 	add_child(_beam_layer)
 

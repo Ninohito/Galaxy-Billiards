@@ -2,14 +2,20 @@ class_name GameSettings
 extends RefCounted
 ## ゲームの設定(SETTINGS 画面で変更する値)。static 変数で全体から読める。
 ## user://settings.cfg に保存する(Web では IndexedDB に保存される)。
-## 物理・ルールの値はここに置かない(表示・音・軽量化の好みだけ)。
+## 物理・ルールの値はここに置かない(チュートリアルのオン/オフ・表示・音・軽量化の好みだけ)。
 ## 値を変えたら save() を呼ぶ。save() は revision を進めるので、反映が必要な側(SoundManager・ViewModeController など)は
 ## revision の変化を見て読み直す。
 
 const FILE_PATH: String = "user://settings.cfg"
+const SECTION_GAME: String = "game"
 const SECTION_VIEW: String = "view"
 const SECTION_AUDIO: String = "audio"
 const SECTION_PERFORMANCE: String = "performance"
+
+# --- ゲーム(GAME) ------------------------------------------------------------
+## チュートリアル(初心者向けの案内)。ON の間、案内が必要そうなショットの後に REFRAIN ボタンを明滅させる(TutorialAdvisor)。
+## 今後ストーリーが入ったら、最初の試合だけ特別にする予定。判定は TutorialAdvisor.is_enabled() に集める。
+static var tutorial_mode: bool = true
 
 # --- 表示(DISPLAY) ---------------------------------------------------------
 ## 3D表示で、ショットを打った後(ボールが動いている間)は自動で俯瞰にする。
@@ -49,6 +55,7 @@ static func ensure_loaded() -> void:
 	_loaded = true
 	var file: ConfigFile = ConfigFile.new()
 	if file.load(FILE_PATH) == OK:
+		tutorial_mode = bool(file.get_value(SECTION_GAME, "tutorial_mode", tutorial_mode))
 		auto_overview_after_shot = bool(file.get_value(SECTION_VIEW, "auto_overview_after_shot", auto_overview_after_shot))
 		hide_map_during_shot = bool(file.get_value(SECTION_VIEW, "hide_map_during_shot", hide_map_during_shot))
 		cue_camera_assist = bool(file.get_value(SECTION_VIEW, "cue_camera_assist", cue_camera_assist))
@@ -70,6 +77,7 @@ static func save() -> void:
 	revision += 1
 	apply_engine()
 	var file: ConfigFile = ConfigFile.new()
+	file.set_value(SECTION_GAME, "tutorial_mode", tutorial_mode)
 	file.set_value(SECTION_VIEW, "auto_overview_after_shot", auto_overview_after_shot)
 	file.set_value(SECTION_VIEW, "hide_map_during_shot", hide_map_during_shot)
 	file.set_value(SECTION_VIEW, "cue_camera_assist", cue_camera_assist)

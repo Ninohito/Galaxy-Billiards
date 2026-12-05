@@ -80,6 +80,11 @@
 - Freesound(CC0): [snooker cue put on table](https://freesound.org/people/Caitlin_100/sounds/365536/)・[adding chalk to a snooker cue](https://freesound.org/people/Caitlin_100/sounds/365477/) by Caitlin_100、[hitting two wooden canes together](https://freesound.org/people/black_trillium/sounds/869018/) by black_trillium、[pool_break.wav](https://freesound.org/people/reg7783/sounds/204187/) by reg7783
 - "[pool ball hit](https://freesound.org/people/kelsey_w/sounds/467054/)" by kelsey_w, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)(切り出して使用)
 
+フォントは SIL Open Font License 1.1 のものを使っています(ライセンス文は [assets/fonts/](assets/fonts/))。
+
+- 本文: [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) by The DotGothic16 Project Authors
+- 英語の見出し: [Silkscreen](https://github.com/googlefonts/silkscreen) by The Silkscreen Project Authors(Bold)
+
 ## 開発
 
 - Godot 4.7.2(GDScript)

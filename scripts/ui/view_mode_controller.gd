@@ -13,7 +13,9 @@ extends Node
 signal mode_changed(is_3d: bool)
 
 ## 2D表示のときの台の位置(main.tscn の Table と同じ)。マップ表示も同じ位置・大きさで重ねる。
-const TABLE_POSITION_2D: Vector2 = Vector2(96.0, 24.0)
+const TABLE_POSITION_2D: Vector2 = Vector2(96.0, 24.0) * TableGeometry.WORLD_SCALE
+## 3D画面の高さ(画面の高さに対する割合。640x360 のとき 266px)。下の操作パネルの分を空ける。
+const VIEW_3D_HEIGHT_RATIO: float = 266.0 / 360.0
 ## マップのフェードの速さ(1/秒)と、2D⇔3D 切り替え時のフェードインの時間(秒)。
 const MAP_FADE_RATE: float = 10.0
 const VIEW_FADE_DURATION: float = 0.25
@@ -40,8 +42,18 @@ var _map_frame: int = 0
 
 func _ready() -> void:
 	GameSettings.ensure_loaded()
+	_fit_to_screen()
 	# 起動時は3D表示で、Table を MapViewport へ移す。親(Main)が子を準備している最中は移せないので、準備が終わってから行う
 	_apply.call_deferred()
+
+
+## 3D画面・マップの大きさと台の位置を、画面の大きさ(project.godot の論理解像度)に合わせる。
+## main.tscn の値と同じになるが、解像度を変えたとき(縮尺を戻すときなど)にシーンを直さなくて済むようにしている。
+func _fit_to_screen() -> void:
+	var screen: Vector2 = get_viewport().get_visible_rect().size
+	_container.size = Vector2(screen.x, roundf(screen.y * VIEW_3D_HEIGHT_RATIO))
+	_map_overlay.size = screen
+	_table.position = TABLE_POSITION_2D
 
 
 func _unhandled_input(event: InputEvent) -> void:

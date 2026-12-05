@@ -9,7 +9,7 @@ const RESTITUTION: float = 0.95
 
 ## 同時の衝突をまとめて解くときの、反復の最大回数と収束の目安(px/s)。
 const GROUP_MAX_ITERATIONS: int = 64
-const GROUP_TOLERANCE: float = 0.001
+const GROUP_TOLERANCE: float = 0.001 * TableGeometry.WORLD_SCALE
 
 
 ## 2球が重なっていれば、重なりを補正して速度を更新する。衝突があれば true。
@@ -109,4 +109,4 @@ static func get_approach_lead(a: BallState, b: BallState) -> float:
 	var approach: float = (a.velocity - b.velocity).dot(normal)
 	if approach <= 0.0:
 		return -1.0
-	return (min_dist - dist) / maxf(approach, 0.001)
+	return (min_dist - dist) / maxf(approach, 0.001 * TableGeometry.WORLD_SCALE)

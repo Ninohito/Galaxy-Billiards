@@ -27,14 +27,14 @@ const BALL_SCENE: PackedScene = preload("res://scenes/ball.tscn")
 ## 9ボールのダイヤモンド配置(列ごと)。頂点が1番、中央が9番。
 const RACK_LAYOUT: Array = [[1], [2, 3], [4, 9, 5], [6, 7], [8]]
 ## ボール同士が重ならないための隙間(px)。
-const RACK_GAP: float = 0.5
+const RACK_GAP: float = 0.5 * TableGeometry.WORLD_SCALE
 ## ラックの不揃い: 的球それぞれを、この距離(px)以内でランダムにずらす(実際のラックも完全には揃わない)。
 ## 完全に揃っていると、まっすぐのブレイクで散り方が左右対称になって不自然なため。
 ## RACK_GAP の半分以下なら球どうしは重ならない。物理・ショットには乱数を入れない(REFRAIN の REPLAY が同じ結果になるように)。
 ## ずれは打つ直前の状態(capture_snapshot)に含まれるので、REFRAIN でも同じラックが再現される。暫定値。
-const RACK_JITTER: float = 0.25
+const RACK_JITTER: float = 0.25 * TableGeometry.WORLD_SCALE
 ## スクラッチ復帰時に他の球から離す余白(px)。
-const RESPAWN_CLEARANCE: float = 1.0
+const RESPAWN_CLEARANCE: float = 1.0 * TableGeometry.WORLD_SCALE
 
 var ball_states: Array[BallState] = []
 var game_state: State = State.AIMING
@@ -283,7 +283,7 @@ func _find_free_respawn_position(preferred: Vector2, cue_radius: float) -> Vecto
 
 	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
 	var max_radius: float = size.length()
-	var step: float = 4.0
+	var step: float = 4.0 * TableGeometry.WORLD_SCALE
 	var angle_steps: int = 16
 	var r: float = step
 	while r <= max_radius:

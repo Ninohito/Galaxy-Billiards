@@ -12,7 +12,9 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, size.x, size.y), BACKGROUND_COLOR)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = star_seed
-	for _i in range(star_count):
+	# 星の密度は画面の広さによらず同じ(star_count は 640x360 のときの数)
+	var count: int = roundi(float(star_count) * float(size.x * size.y) / (640.0 * 360.0))
+	for _i in range(count):
 		var p: Vector2i = Vector2i(rng.randi_range(0, size.x - 1), rng.randi_range(0, size.y - 1))
 		var b: float = rng.randf_range(0.25, 1.0)
 		var c: Color = Color(0.75, 0.8, 1.0, b)

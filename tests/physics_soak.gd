@@ -34,7 +34,7 @@ func _init() -> void:
 					problems += 1
 					print("NaN shot=%d ball=%d" % [shot, s.ball_id])
 				var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
-				var m: float = TableGeometry.POCKET_DROP_DEPTH + 4.0
+				var m: float = TableGeometry.POCKET_DROP_DEPTH + BilliardPhysicsWorld.OUT_OF_FIELD_EXTRA
 				if s.position.x < -m or s.position.x > size.x + m or s.position.y < -m or s.position.y > size.y + m:
 					problems += 1
 					print("escaped shot=%d ball=%d pos=%s" % [shot, s.ball_id, s.position])
@@ -51,7 +51,7 @@ func _init() -> void:
 				if a.is_pocketed or b.is_pocketed:
 					continue
 				var d: float = a.position.distance_to(b.position)
-				if d < a.radius + b.radius - 0.5:
+				if d < a.radius + b.radius - 0.5 * TableGeometry.WORLD_SCALE:
 					problems += 1
 					print("overlap at rest shot=%d %d-%d d=%.2f" % [shot, a.ball_id, b.ball_id, d])
 			var st: BallState = states[i]
@@ -74,7 +74,7 @@ func _layout(rng: RandomNumberGenerator, shot: int) -> Array[BallState]:
 	if shot % 3 == 0:
 		# real rack + break from head spot
 		var foot: Vector2 = TableGeometry.get_foot_spot()
-		var spacing: float = TableGeometry.BALL_RADIUS * 2.0 + 0.5
+		var spacing: float = TableGeometry.BALL_RADIUS * 2.0 + GameManager.RACK_GAP
 		var col_step: float = spacing * sqrt(3.0) / 2.0
 		states.append(BallState.new(0, TableGeometry.get_head_spot()))
 		var rack: Array = GameManager.RACK_LAYOUT
@@ -88,10 +88,10 @@ func _layout(rng: RandomNumberGenerator, shot: int) -> Array[BallState]:
 		var p: Vector2
 		var ok: bool = false
 		while not ok:
-			p = Vector2(rng.randf_range(7.0, size.x - 7.0), rng.randf_range(7.0, size.y - 7.0))
+			p = Vector2(rng.randf_range(7.0 * TableGeometry.WORLD_SCALE, size.x - 7.0 * TableGeometry.WORLD_SCALE), rng.randf_range(7.0 * TableGeometry.WORLD_SCALE, size.y - 7.0 * TableGeometry.WORLD_SCALE))
 			ok = true
 			for s in states:
-				if s.position.distance_to(p) < 13.0:
+				if s.position.distance_to(p) < 13.0 * TableGeometry.WORLD_SCALE:
 					ok = false
 		states.append(BallState.new(id, p))
 	return states

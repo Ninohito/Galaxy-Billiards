@@ -16,7 +16,7 @@ extends Camera3D
 ## (向きは角度で補間するので、大きく回してもカメラが台の中央を突き抜けない)。
 
 ## 手球の中心からカメラまでの距離(px)。
-const DISTANCE: float = 90.0
+const DISTANCE: float = 90.0 * TableGeometry.WORLD_SCALE
 ## 拡大・縮小の範囲(距離の倍率。小さいほど近い)と、1段階の倍率。
 const ZOOM_MIN: float = 0.5
 const ZOOM_MAX: float = 2.5
@@ -28,16 +28,16 @@ const PITCH_STEP_DEG: float = 4.0
 const DEFAULT_PITCH_DEG: float = 16.0
 ## 注視点: 手球の中心から視線方向へこの距離だけ先。見下ろす角度が高いほど近くを見る
 ## (高い視点でも手球とキュー先端が画面に収まるように)。
-const LOOK_AHEAD_LOW: float = 70.0
-const LOOK_AHEAD_HIGH: float = 10.0
+const LOOK_AHEAD_LOW: float = 70.0 * TableGeometry.WORLD_SCALE
+const LOOK_AHEAD_HIGH: float = 10.0 * TableGeometry.WORLD_SCALE
 ## 俯瞰: 台の中央からの距離(px)と、既定の見下ろす角度(度)。台全体(レール込み)が画面に収まる値。
-const OVERVIEW_DISTANCE: float = 330.0
+const OVERVIEW_DISTANCE: float = 330.0 * TableGeometry.WORLD_SCALE
 const OVERVIEW_PITCH_DEG: float = 58.0
 const OVERVIEW_PITCH_MIN_DEG: float = 10.0
 ## 俯瞰の既定の向き: 台の前(+Z側、2D画面の下側)から奥(-Z)を見る。
 const OVERVIEW_YAW: float = -PI * 0.5
 ## ショット後の自動俯瞰で奥側(2D画面の上側)の長レールから見るのは、カメラが台の中央の線よりこれだけ(px)奥にいるとき。
-const OVERVIEW_SIDE_MARGIN: float = 20.0
+const OVERVIEW_SIDE_MARGIN: float = 20.0 * TableGeometry.WORLD_SCALE
 ## キュー操作モードの視点: 感度の倍率、動かせる範囲(度)、まっすぐの高さの範囲(度)、
 ## 戻り始めるまでの待ち(秒)と戻る速さ(1/秒)。
 const CUE_LOOK_SENSITIVITY: float = 0.1
@@ -50,7 +50,7 @@ const CUE_LOOK_RETURN_RATE: float = 1.5
 ## 手球を動かしている間の見え方: 距離の倍率、見下ろす角度の下限(度)、注視点の先の距離(px)。
 const PLACING_DISTANCE_SCALE: float = 1.6
 const PLACING_PITCH_DEG: float = 45.0
-const PLACING_LOOK_AHEAD: float = 12.0
+const PLACING_LOOK_AHEAD: float = 12.0 * TableGeometry.WORLD_SCALE
 ## 追従の速さ(1/秒)。向きは操作の手応えのため速め。
 const CENTER_RATE: float = 6.0
 const YAW_RATE: float = 18.0
@@ -89,8 +89,8 @@ var _has_focus: bool = false
 
 func _ready() -> void:
 	fov = 45.0
-	near = 0.5
-	far = 3000.0
+	near = 0.5 * TableGeometry.WORLD_SCALE
+	far = 3000.0 * TableGeometry.WORLD_SCALE
 
 
 ## 手球の位置と照準の向きに合わせる。snap = true なら補間せずに即座に合わせる。

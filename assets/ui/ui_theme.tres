@@ -1,0 +1,16 @@
+[gd_resource type="Theme" load_steps=3 format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/DotGothic16-Regular.ttf" id="1_body"]
+[ext_resource type="FontFile" path="res://assets/fonts/Silkscreen-Bold.ttf" id="2_heading"]
+
+[resource]
+default_base_scale = 1.0
+default_font = ExtResource("1_body")
+default_font_size = 16
+Label/constants/line_spacing = -4
+HeadingLabel/base_type = &"Label"
+HeadingLabel/fonts/font = ExtResource("2_heading")
+HeadingLabel/font_sizes/font_size = 16
+HeadingButton/base_type = &"Button"
+HeadingButton/fonts/font = ExtResource("2_heading")
+HeadingButton/font_sizes/font_size = 16

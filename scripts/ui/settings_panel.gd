@@ -15,15 +15,17 @@ const PANEL_BG_DIM: Color = Color(0.03, 0.17, 0.09, 1)
 const BORDER: Color = Color(0.3, 0.9, 0.45, 1)
 const BORDER_DIM: Color = Color(0.2, 0.55, 0.3, 1)
 ## 行の並び(ページ内の y、px)。
-const ROW_HEIGHT: float = 42.0
-const PAGE_WIDTH: float = 344.0
-const CONTROL_LEFT: float = 230.0
-const BUTTON_WIDTH: float = 66.0
-const SLIDER_WIDTH: float = 90.0
-## 2行以上の文の行間を詰める(既定のフォントは 8px でも行の高さが大きいため)。
-const LINE_SPACING: int = -3
+const ROW_HEIGHT: float = 72.0
+const PAGE_WIDTH: float = 516.0
+const CONTROL_LEFT: float = 345.0
+const BUTTON_WIDTH: float = 99.0
+const SLIDER_WIDTH: float = 135.0
+## 項目名・ボタンの高さ。
+const LINE_HEIGHT: float = 21.0
+## 2行以上の文の行間(DotGothic16 は 16px で行の高さが少し大きいので詰める)。
+const LINE_SPACING: int = -4
 
-## クレジットの文(英語。日本語フォントが無いため)。音源の出典は assets/audio/CREDITS.md と同じ内容。
+## クレジットの文(英語)。音源の出典は assets/audio/CREDITS.md、フォントは assets/fonts/ のライセンス文と同じ内容。
 const CREDITS_TEXT: String = """GALAXY BILLIARDS
 
 MADE WITH GODOT ENGINE (MIT LICENSE)
@@ -44,13 +46,20 @@ SOUND EFFECTS
   LICENSED UNDER CC BY 3.0
   CREATIVECOMMONS.ORG/LICENSES/BY/3.0/
   (CUT AND EDITED)
+
+FONTS (SIL OPEN FONT LICENSE 1.1)
+- DOTGOTHIC16
+  BY THE DOTGOTHIC16 PROJECT AUTHORS
+- SILKSCREEN
+  BY THE SILKSCREEN PROJECT AUTHORS
+  OPENFONTLICENSE.ORG
 """
 
 @onready var _tabs: Array[Button] = [
-	$Window/Tabs/DisplayTab, $Window/Tabs/SoundTab, $Window/Tabs/PerformanceTab, $Window/Tabs/CreditsTab,
+	$Window/Tabs/GameTab, $Window/Tabs/DisplayTab, $Window/Tabs/SoundTab, $Window/Tabs/PerformanceTab, $Window/Tabs/CreditsTab,
 ]
 @onready var _pages: Array[Control] = [
-	$Window/Pages/DisplayPage, $Window/Pages/SoundPage, $Window/Pages/PerformancePage, $Window/Pages/CreditsPage,
+	$Window/Pages/GamePage, $Window/Pages/DisplayPage, $Window/Pages/SoundPage, $Window/Pages/PerformancePage, $Window/Pages/CreditsPage,
 ]
 @onready var _move_cue_button: Button = $Window/Footer/MoveCueButton
 
@@ -89,46 +98,52 @@ func _show_page(index: int) -> void:
 
 
 func _build_pages() -> void:
-	# DISPLAY
+	# GAME
 	var y: float = 0.0
-	y = _add_switch(_pages[0], y, "AUTO OVERVIEW AFTER SHOT (3D)",
+	y = _add_switch(_pages[0], y, "TUTORIAL",
+			"HINTS FOR BEGINNERS. THE REFRAIN BUTTON BLINKS\nAFTER A SHOT WORTH PRACTICING AGAIN.",
+			func() -> bool: return GameSettings.tutorial_mode,
+			func(v: bool) -> void: GameSettings.tutorial_mode = v)
+	# DISPLAY
+	y = 0.0
+	y = _add_switch(_pages[1], y, "AUTO OVERVIEW AFTER SHOT (3D)",
 			"AFTER THE SHOT, THE 3D CAMERA PULLS UP\nTO SHOW THE WHOLE TABLE UNTIL BALLS STOP.",
 			func() -> bool: return GameSettings.auto_overview_after_shot,
 			func(v: bool) -> void: GameSettings.auto_overview_after_shot = v)
-	y = _add_switch(_pages[0], y, "HIDE MAP DURING SHOT (3D)",
+	y = _add_switch(_pages[1], y, "HIDE MAP DURING SHOT (3D)",
 			"HIDE THE 2D MAP OVERLAY FROM THE STROKE\nUNTIL ALL BALLS STOP.",
 			func() -> bool: return GameSettings.hide_map_during_shot,
 			func(v: bool) -> void: GameSettings.hide_map_during_shot = v)
-	y = _add_switch(_pages[0], y, "CUE CAMERA ASSIST (3D)",
+	y = _add_switch(_pages[1], y, "CUE CAMERA ASSIST (3D)",
 			"IN CUE MODE THE CAMERA RETURNS BEHIND THE CUE,\nMOVES A LITTLE (RIGHT-DRAG / ARROWS), EASES BACK.",
 			func() -> bool: return GameSettings.cue_camera_assist,
 			func(v: bool) -> void: GameSettings.cue_camera_assist = v)
 	# SOUND
 	y = 0.0
-	y = _add_slider(_pages[1], y, "MASTER", "OVERALL VOLUME.",
+	y = _add_slider(_pages[2], y, "MASTER", "OVERALL VOLUME.",
 			func() -> float: return GameSettings.master_volume,
 			func(v: float) -> void: GameSettings.master_volume = v)
-	y = _add_slider(_pages[1], y, "SOUND EFFECTS", "BALLS, CUSHIONS, POCKETS, CUES AND BUTTONS.",
+	y = _add_slider(_pages[2], y, "SOUND EFFECTS", "BALLS, CUSHIONS, POCKETS, CUES AND BUTTONS.",
 			func() -> float: return GameSettings.sfx_volume,
 			func(v: float) -> void: GameSettings.sfx_volume = v)
-	y = _add_slider(_pages[1], y, "MUSIC", "BACKGROUND MUSIC (NOT AVAILABLE YET).",
+	y = _add_slider(_pages[2], y, "MUSIC", "BACKGROUND MUSIC (NOT AVAILABLE YET).",
 			func() -> float: return GameSettings.bgm_volume,
 			func(v: float) -> void: GameSettings.bgm_volume = v)
 	# PERFORMANCE
 	y = 0.0
-	y = _add_choice(_pages[2], y, "FRAME RATE LIMIT",
+	y = _add_choice(_pages[3], y, "FRAME RATE LIMIT",
 			"LOWER = LIGHTER. THE BALLS MOVE THE SAME\n(PHYSICS RUNS AT A FIXED RATE).",
 			GameSettings.FRAME_RATE_NAMES,
 			func() -> int: return GameSettings.frame_rate_limit,
 			func(v: int) -> void: GameSettings.frame_rate_limit = v)
-	y = _add_choice(_pages[2], y, "MAP REFRESH (3D)",
+	y = _add_choice(_pages[3], y, "MAP REFRESH (3D)",
 			"HALF: THE 2D MAP OVERLAY IN THE 3D VIEW\nIS REDRAWN EVERY OTHER FRAME.",
 			["FULL", "HALF"],
 			func() -> int: return 1 if GameSettings.map_half_refresh else 0,
 			func(v: int) -> void: GameSettings.map_half_refresh = v == 1)
-	_add_hint(_pages[2], y, "TIP: TURNING THE MAP OFF (MAP BUTTON IN AIM)\nIS THE LIGHTEST FOR THE 3D VIEW.")
+	_add_hint(_pages[3], y, "TIP: TURNING THE MAP OFF (MAP BUTTON IN AIM)\nIS THE LIGHTEST FOR THE 3D VIEW.")
 	# CREDITS
-	_add_credits(_pages[3])
+	_add_credits(_pages[4])
 
 
 ## ON / OFF を切り替える行。
@@ -142,12 +157,12 @@ func _add_switch(page: Control, y: float, title: String, hint: String,
 ## 押すたびに選択肢を順に切り替える行。
 func _add_choice(page: Control, y: float, title: String, hint: String, names: Array[String],
 		getter: Callable, setter: Callable) -> float:
-	_add_label(page, Rect2(0.0, y, CONTROL_LEFT - 8.0, 14.0), title, TEXT_COLOR)
+	_add_label(page, Rect2(0.0, y, CONTROL_LEFT - 12.0, LINE_HEIGHT), title, TEXT_COLOR)
 	var button: Button = Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	_style_button(button)
 	button.position = Vector2(PAGE_WIDTH - BUTTON_WIDTH, y)
-	button.size = Vector2(BUTTON_WIDTH, 14.0)
+	button.size = Vector2(BUTTON_WIDTH, LINE_HEIGHT)
 	page.add_child(button)
 	var refresh: Callable = func() -> void: button.text = names[int(getter.call()) % names.size()]
 	button.pressed.connect(func() -> void:
@@ -157,24 +172,24 @@ func _add_choice(page: Control, y: float, title: String, hint: String, names: Ar
 		ToggleFx.play(button))
 	refresh.call()
 	_refreshers.append(refresh)
-	_add_hint(page, y + 14.0, hint)
+	_add_hint(page, y + LINE_HEIGHT, hint)
 	return y + ROW_HEIGHT
 
 
 ## 音量のつまみの行(0〜100、5刻み)。動かしている間も音量に反映する。
 func _add_slider(page: Control, y: float, title: String, hint: String,
 		getter: Callable, setter: Callable) -> float:
-	_add_label(page, Rect2(0.0, y, CONTROL_LEFT - 8.0, 14.0), title, TEXT_COLOR)
+	_add_label(page, Rect2(0.0, y, CONTROL_LEFT - 12.0, LINE_HEIGHT), title, TEXT_COLOR)
 	var slider: HSlider = HSlider.new()
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.min_value = 0.0
 	slider.max_value = 100.0
 	slider.step = 5.0
-	slider.position = Vector2(PAGE_WIDTH - SLIDER_WIDTH - 26.0, y + 1.0)
-	slider.size = Vector2(SLIDER_WIDTH, 12.0)
+	slider.position = Vector2(PAGE_WIDTH - SLIDER_WIDTH - 42.0, y + 1.0)
+	slider.size = Vector2(SLIDER_WIDTH, 18.0)
 	_style_slider(slider)
 	page.add_child(slider)
-	var value_label: Label = _add_label(page, Rect2(PAGE_WIDTH - 24.0, y, 24.0, 14.0), "", TEXT_COLOR)
+	var value_label: Label = _add_label(page, Rect2(PAGE_WIDTH - 36.0, y, 36.0, LINE_HEIGHT), "", TEXT_COLOR)
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var refresh: Callable = func() -> void:
 		slider.set_value_no_signal(roundf(float(getter.call()) * 100.0))
@@ -185,21 +200,20 @@ func _add_slider(page: Control, y: float, title: String, hint: String,
 		GameSettings.save())
 	refresh.call()
 	_refreshers.append(refresh)
-	_add_hint(page, y + 14.0, hint)
+	_add_hint(page, y + LINE_HEIGHT, hint)
 	return y + ROW_HEIGHT
 
 
 func _add_credits(page: Control) -> void:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.position = Vector2.ZERO
-	scroll.size = Vector2(PAGE_WIDTH, 182.0)
+	scroll.size = Vector2(PAGE_WIDTH, 273.0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
 	var label: Label = Label.new()
 	label.text = CREDITS_TEXT
-	label.custom_minimum_size = Vector2(PAGE_WIDTH - 12.0, 0.0)
+	label.custom_minimum_size = Vector2(PAGE_WIDTH - 18.0, 0.0)
 	label.add_theme_color_override("font_color", TEXT_COLOR)
-	label.add_theme_font_size_override("font_size", 8)
 	label.add_theme_constant_override("line_spacing", LINE_SPACING)
 	scroll.add_child(label)
 	var bar: VScrollBar = scroll.get_v_scroll_bar()
@@ -215,21 +229,19 @@ func _add_label(page: Control, rect: Rect2, text: String, color: Color) -> Label
 	label.text = text
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_font_size_override("font_size", 8)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.add_child(label)
 	return label
 
 
 func _add_hint(page: Control, y: float, text: String) -> void:
-	var label: Label = _add_label(page, Rect2(0.0, y, PAGE_WIDTH, 22.0), text, HINT_COLOR)
+	var label: Label = _add_label(page, Rect2(0.0, y, PAGE_WIDTH, 36.0), text, HINT_COLOR)
 	label.add_theme_constant_override("line_spacing", LINE_SPACING)
 
 
 func _style_button(button: Button) -> void:
 	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(color_name, TEXT_COLOR)
-	button.add_theme_font_size_override("font_size", 8)
 	button.add_theme_stylebox_override("normal", _box(PANEL_BG_DIM, BORDER_DIM))
 	for style_name in ["hover", "pressed", "hover_pressed"]:
 		button.add_theme_stylebox_override(style_name, _box(PANEL_BG, BORDER))
@@ -237,8 +249,8 @@ func _style_button(button: Button) -> void:
 
 func _style_slider(slider: HSlider) -> void:
 	var track: StyleBoxFlat = _box(PANEL_BG_DIM, BORDER_DIM)
-	track.content_margin_top = 3.0
-	track.content_margin_bottom = 3.0
+	track.content_margin_top = 5.0
+	track.content_margin_bottom = 5.0
 	slider.add_theme_stylebox_override("slider", track)
 	var filled: StyleBoxFlat = _box(Color(0.75, 0.68, 0.2, 1), Color(0.75, 0.68, 0.2, 1))
 	slider.add_theme_stylebox_override("grabber_area", filled)
@@ -259,9 +271,9 @@ func _box(bg: Color, border: Color) -> StyleBoxFlat:
 
 ## つまみ(縦長の黄色いドット)。
 func _make_grabber() -> ImageTexture:
-	var image: Image = Image.create(5, 10, false, Image.FORMAT_RGBA8)
+	var image: Image = Image.create(8, 15, false, Image.FORMAT_RGBA8)
 	image.fill(TEXT_COLOR)
-	for yy in range(10):
+	for yy in range(15):
 		image.set_pixel(0, yy, Color(0.45, 0.4, 0.1, 1))
-		image.set_pixel(4, yy, Color(0.45, 0.4, 0.1, 1))
+		image.set_pixel(7, yy, Color(0.45, 0.4, 0.1, 1))
 	return ImageTexture.create_from_image(image)

@@ -29,42 +29,41 @@ script = ExtResource("1_script")
 
 [node name="Dim" type="ColorRect" parent="."]
 layout_mode = 0
-offset_right = 640.0
-offset_bottom = 360.0
+offset_right = 960.0
+offset_bottom = 540.0
 mouse_filter = 2
 color = Color(0.02, 0.01, 0.06, 0.6)
 
 [node name="Window" type="Panel" parent="."]
 layout_mode = 0
-offset_left = 140.0
-offset_top = 50.0
-offset_right = 500.0
-offset_bottom = 310.0
+offset_left = 210.0
+offset_top = 75.0
+offset_right = 750.0
+offset_bottom = 465.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_module")
 
 [node name="Title" type="Label" parent="Window"]
 layout_mode = 0
-offset_left = 8.0
-offset_top = 4.0
-offset_right = 160.0
-offset_bottom = 20.0
+offset_left = 12.0
+offset_top = 6.0
+offset_right = 240.0
+offset_bottom = 30.0
 theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"HeadingLabel"
 text = "SETTINGS"
 vertical_alignment = 1
 
 [node name="CloseButton" type="Button" parent="Window"]
 layout_mode = 0
-offset_left = 300.0
-offset_top = 5.0
-offset_right = 352.0
-offset_bottom = 19.0
+offset_left = 450.0
+offset_top = 8.0
+offset_right = 528.0
+offset_bottom = 28.0
 focus_mode = 0
 theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
-theme_override_font_sizes/font_size = 8
 theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
 theme_override_styles/hover = SubResource("StyleBoxFlat_module")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
@@ -73,25 +72,42 @@ text = "CLOSE"
 
 [node name="Tabs" type="Control" parent="Window"]
 layout_mode = 0
-offset_left = 8.0
-offset_top = 24.0
-offset_right = 352.0
-offset_bottom = 38.0
+offset_left = 12.0
+offset_top = 36.0
+offset_right = 528.0
+offset_bottom = 57.0
 mouse_filter = 2
 
-[node name="DisplayTab" type="Button" parent="Window/Tabs"]
+[node name="GameTab" type="Button" parent="Window/Tabs"]
 layout_mode = 0
 offset_left = 0.0
 offset_top = 0.0
-offset_right = 84.0
-offset_bottom = 14.0
+offset_right = 100.0
+offset_bottom = 21.0
 focus_mode = 0
 toggle_mode = true
 theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
-theme_override_font_sizes/font_size = 8
+theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
+theme_override_styles/hover = SubResource("StyleBoxFlat_module")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_module")
+text = "GAME"
+
+[node name="DisplayTab" type="Button" parent="Window/Tabs"]
+layout_mode = 0
+offset_left = 104.0
+offset_top = 0.0
+offset_right = 204.0
+offset_bottom = 21.0
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
 theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
 theme_override_styles/hover = SubResource("StyleBoxFlat_module")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
@@ -100,17 +116,16 @@ text = "DISPLAY"
 
 [node name="SoundTab" type="Button" parent="Window/Tabs"]
 layout_mode = 0
-offset_left = 86.0
+offset_left = 208.0
 offset_top = 0.0
-offset_right = 170.0
-offset_bottom = 14.0
+offset_right = 308.0
+offset_bottom = 21.0
 focus_mode = 0
 toggle_mode = true
 theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
-theme_override_font_sizes/font_size = 8
 theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
 theme_override_styles/hover = SubResource("StyleBoxFlat_module")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
@@ -119,17 +134,16 @@ text = "SOUND"
 
 [node name="PerformanceTab" type="Button" parent="Window/Tabs"]
 layout_mode = 0
-offset_left = 172.0
+offset_left = 312.0
 offset_top = 0.0
-offset_right = 256.0
-offset_bottom = 14.0
+offset_right = 412.0
+offset_bottom = 21.0
 focus_mode = 0
 toggle_mode = true
 theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
-theme_override_font_sizes/font_size = 8
 theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
 theme_override_styles/hover = SubResource("StyleBoxFlat_module")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
@@ -138,17 +152,16 @@ text = "PERFORMANCE"
 
 [node name="CreditsTab" type="Button" parent="Window/Tabs"]
 layout_mode = 0
-offset_left = 258.0
+offset_left = 416.0
 offset_top = 0.0
-offset_right = 342.0
-offset_bottom = 14.0
+offset_right = 516.0
+offset_bottom = 21.0
 focus_mode = 0
 toggle_mode = true
 theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
-theme_override_font_sizes/font_size = 8
 theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
 theme_override_styles/hover = SubResource("StyleBoxFlat_module")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_module")
@@ -157,68 +170,75 @@ text = "CREDITS"
 
 [node name="Pages" type="Control" parent="Window"]
 layout_mode = 0
-offset_left = 8.0
-offset_top = 44.0
-offset_right = 352.0
-offset_bottom = 226.0
+offset_left = 12.0
+offset_top = 66.0
+offset_right = 528.0
+offset_bottom = 339.0
+mouse_filter = 2
+
+[node name="GamePage" type="Control" parent="Window/Pages"]
+layout_mode = 0
+offset_right = 516.0
+offset_bottom = 273.0
 mouse_filter = 2
 
 [node name="DisplayPage" type="Control" parent="Window/Pages"]
+visible = false
 layout_mode = 0
-offset_right = 344.0
-offset_bottom = 182.0
+offset_right = 516.0
+offset_bottom = 273.0
 mouse_filter = 2
 
 [node name="SoundPage" type="Control" parent="Window/Pages"]
 visible = false
 layout_mode = 0
-offset_right = 344.0
-offset_bottom = 182.0
+offset_right = 516.0
+offset_bottom = 273.0
 mouse_filter = 2
 
 [node name="PerformancePage" type="Control" parent="Window/Pages"]
 visible = false
 layout_mode = 0
-offset_right = 344.0
-offset_bottom = 182.0
+offset_right = 516.0
+offset_bottom = 273.0
 mouse_filter = 2
 
 [node name="CreditsPage" type="Control" parent="Window/Pages"]
 visible = false
 layout_mode = 0
-offset_right = 344.0
-offset_bottom = 182.0
+offset_right = 516.0
+offset_bottom = 273.0
 mouse_filter = 2
 
 [node name="Footer" type="Control" parent="Window"]
 layout_mode = 0
-offset_left = 8.0
-offset_top = 232.0
-offset_right = 352.0
-offset_bottom = 254.0
+offset_left = 12.0
+offset_top = 340.0
+offset_right = 528.0
+offset_bottom = 384.0
 mouse_filter = 2
 
 [node name="MoveCueLabel" type="Label" parent="Window/Footer"]
 layout_mode = 0
-offset_right = 280.0
-offset_bottom = 22.0
+offset_right = 420.0
+offset_bottom = 44.0
 theme_override_colors/font_color = Color(0.75, 0.68, 0.2, 1)
-theme_override_font_sizes/font_size = 8
 text = "MOVE CUE BALL: CLOSE THIS AND PICK UP THE CUE BALL.\nBEFORE THE BREAK: BEHIND THE HEAD STRING ONLY."
 vertical_alignment = 1
+offset_left = 0.0
+offset_top = 0.0
 
 [node name="MoveCueButton" type="Button" parent="Window/Footer"]
 layout_mode = 0
-offset_left = 292.0
-offset_top = 4.0
-offset_right = 344.0
-offset_bottom = 18.0
+offset_left = 438.0
+offset_top = 11.0
+offset_right = 516.0
+offset_bottom = 33.0
 focus_mode = 0
 theme_override_colors/font_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_pressed_color = Color(1, 0.92, 0.3, 1)
 theme_override_colors/font_hover_pressed_color = Color(1, 0.92, 0.3, 1)
-theme_override_font_sizes/font_size = 8
 theme_override_styles/normal = SubResource("StyleBoxFlat_module_dim")
 theme_override_styles/hover = SubResource("StyleBoxFlat_module")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_module")

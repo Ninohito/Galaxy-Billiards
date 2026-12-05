@@ -59,7 +59,7 @@ signal charge_cancelled
 ## キューを持ち替えた(音など表示側の読み取り用)。
 signal cue_swapped(kind: CueType.Kind)
 
-const MIN_AIM_DISTANCE: float = 4.0
+const MIN_AIM_DISTANCE: float = 4.0 * TableGeometry.WORLD_SCALE
 ## 固定中のホイール微調整の角度(ラジアン。約0.5度)。
 const AIM_FINE_STEP: float = 0.008727
 ## Alt(Option)を押している間の感度の倍率(Shift は俯瞰に使う)。
@@ -71,8 +71,8 @@ const CUE_MODE_BG: Color = Color(0.33, 0.14, 0.03, 1.0)
 const CUE_MODE_BORDER: Color = Color(1.0, 0.6, 0.2, 1.0)
 ## クリックとドラッグを分ける、押している間の移動量の上限(画面px)。
 const CLICK_SLOP: float = 4.0
-## 手球を持ち上げてから、マウスがこれだけ(画面px)動いたら手球が付いてき始める。
-const HOLD_START_SLOP: float = 2.0
+## 手球を持ち上げてから、マウスがこれだけ(論理解像度のpx)動いたら手球が付いてき始める。
+const HOLD_START_SLOP: float = 2.0 * TableGeometry.WORLD_SCALE
 ## 3D視点モード: 中ボタンドラッグ1pxあたりの視点の回転(ラジアン、約0.34度)。
 const ORBIT_DRAG_SENSITIVITY: float = 0.006
 ## 3D視点モード: ホイール1段あたりの視点の回転(ラジアン、約3度)。
@@ -95,7 +95,7 @@ const CUE_PIVOT_SENSITIVITY: float = 0.00016
 const PIVOT_POSITION_RATIO: float = 0.5
 ## キューを持ち替えるアニメーション: 全体の時間(秒)と、引いて戻す距離(px)。半分の時点で見た目が新しいキューになる。
 const CUE_SWAP_DURATION: float = 0.36
-const CUE_SWAP_PULL: float = 40.0
+const CUE_SWAP_PULL: float = 40.0 * TableGeometry.WORLD_SCALE
 
 var aim_direction: Vector2 = Vector2.RIGHT
 var aim_locked: bool = false
@@ -127,13 +127,20 @@ var _locked_before_charge: bool = false
 ## 3Dで左ボタンを押している最中か(押したのが盤面上=どのUIにも取られていないときだけ true)と、その間の移動量。
 var _left_pressed: bool = false
 var _left_drag: float = 0.0
-## REFRAIN ボタンの明滅: 本番のショットがこの本数終わってから、REFRAIN を開くまで。周期(秒)と、いちばん明るいときの色。
-const REFRAIN_ATTENTION_SHOTS: int = 2
-const REFRAIN_BLINK_PERIOD: float = 1.8
-const REFRAIN_BLINK_COLOR: Color = Color(1.35, 1.35, 1.2, 1.0)
-## このラックで REFRAIN を開いたか(開いたら明滅を止める。R で戻る)。
-var _refrain_seen: bool = false
+## REFRAIN ボタンの明滅(チュートリアルの案内): TutorialAdvisor が案内の理由を出してから、REFRAIN を開くまで。
+## 周期(秒)、いちばん明るいときの色、ボタンの周りに光る枠の色と太さ(px)・ボタンからの離れ(px)。
+const REFRAIN_BLINK_PERIOD: float = 1.2
+const REFRAIN_BLINK_COLOR: Color = Color(1.6, 1.6, 1.3, 1.0)
+const REFRAIN_HALO_COLOR: Color = Color(1.0, 0.92, 0.3, 1.0)
+const REFRAIN_HALO_WIDTH: int = 2
+const REFRAIN_HALO_GAP: float = 2.0
+## REFRAIN モード中は常に、控えめに明滅させる(モード中であることを示す)。上より遅く、弱く、枠なし。
+const REFRAIN_MODE_BLINK_PERIOD: float = 2.6
+const REFRAIN_MODE_BLINK_COLOR: Color = Color(1.25, 1.25, 1.25, 1.0)
+## REFRAIN を開いたときの案内の番号(TutorialAdvisor.serial)。同じ案内では開いた後は明滅しない。
+var _refrain_seen_serial: int = 0
 var _refrain_blink_time: float = 0.0
+var _refrain_halo: Panel = null
 ## 手球を持ち上げている最中か(手球を動かせる状態で手球をクリックすると true、もう一度クリックで置く)。
 var _holding_cue: bool = false
 ## 持ち上げたときのカーソル位置と、カーソルの下の点から手球までのずれ(マウスを動かし始めたときに決める)。
@@ -188,6 +195,7 @@ var _stroke: CueStrokeAnimator = CueStrokeAnimator.new()
 @onready var _settings_panel: SettingsPanel = $SettingsPanel
 @onready var _refrain_panel: RefrainPanel = $RefrainPanel
 @onready var _refrain: RefrainManager = $"../RefrainManager"
+@onready var _tutorial: TutorialAdvisor = $"../TutorialAdvisor"
 @onready var _refrain_toolbar: RefrainToolbar = $RefrainToolbar
 @onready var _refrain_apply_dialog: RefrainApplyDialog = $RefrainApplyDialog
 
@@ -229,6 +237,7 @@ func _ready() -> void:
 	_refrain_toolbar.apply_pressed.connect(_confirm_apply_refrain)
 	_refrain_apply_dialog.confirmed.connect(_apply_refrain)
 	_refrain_toolbar.trails_toggled.connect(_refrain.set_trails_visible)
+	_build_refrain_halo()
 
 
 func _process(delta: float) -> void:
@@ -259,18 +268,19 @@ func _process(delta: float) -> void:
 	if mouse_aiming and (not can_shoot or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED):
 		_end_mouse_aim()
 	_gauge.advance(delta)
-	if can_shoot and not aim_locked and not _view_mode.is_3d:
+	if can_shoot and not aim_locked and not _view_mode.is_3d and _can_cue_in_2d():
 		_update_aim_from_mouse()
 	_guide.set_aim(aim_direction, can_shoot, aim_locked, assist_enabled)
 	_view3d.set_aim(aim_direction, can_shoot, assist_enabled)
 	if can_shoot:
 		_auto_overview = false
 	var shift_overview: bool = Input.is_key_pressed(KEY_SHIFT)
+	var shift_overview_3d: bool = _view_mode.is_3d and shift_overview
 	_view3d.set_overview(_view_mode.is_3d and (shift_overview or _auto_overview), shift_overview)
 	_view3d.set_cue_camera(_view_mode.is_3d and mouse_aiming and GameSettings.cue_camera_assist)
-	# 3Dでショット中(ストローク〜ボールが止まるまで)は、2Dのマップ表示を隠す
-	_view_mode.set_map_suppressed(
-			GameSettings.hide_map_during_shot and (_stroke.is_active() or _physics.is_any_moving()))
+	# 3Dでショット中(ストローク〜ボールが止まるまで。設定でオン/オフ)と、Shift の俯瞰中は、2Dのマップ表示を隠す
+	_view_mode.set_map_suppressed(shift_overview_3d or
+			(GameSettings.hide_map_during_shot and (_stroke.is_active() or _physics.is_any_moving())))
 	_update_cue_visual(can_shoot)
 	_spin_control.input_enabled = not _stroke.is_active()
 	for button in _spin_buttons:
@@ -293,7 +303,7 @@ func _input(event: InputEvent) -> void:
 	if mouse != null and mouse.pressed:
 		if mouse.button_index == MOUSE_BUTTON_LEFT:
 			# ESC: CANCEL ボタンの上なら中止、それ以外の場所なら止めて発射
-			if _cancel_button.visible and _cancel_button.get_global_rect().has_point(mouse.position):
+			if _cancel_button.visible and _cancel_button.get_global_rect().has_point(_cancel_button.get_global_mouse_position()):
 				_cancel_charge()
 				ToggleFx.play(_cancel_button)
 			else:
@@ -398,12 +408,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match mouse.button_index:
 			MOUSE_BUTTON_LEFT:
-				if not _handle_cue_ball_click(mouse.position):
-					_toggle_aim_lock()
-			MOUSE_BUTTON_WHEEL_UP:
-				_fine_adjust_aim(-1.0)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				_fine_adjust_aim(1.0)
+				if _handle_cue_ball_click(mouse.position):
+					pass
+				elif _can_cue_in_2d():
+					_toggle_aim_lock(mouse.position)
+				else:
+					_switch_to_3d_cue(mouse.position)
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				if _can_cue_in_2d():
+					_fine_adjust_aim(-1.0 if mouse.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0)
+				else:
+					_switch_to_3d_cue(mouse.position, false)
 		return
 	var key: InputEventKey = event as InputEventKey
 	if key != null and key.pressed:
@@ -448,7 +463,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_game.setup_balls()
 			aim_locked = _view_mode.is_3d
 		elif key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
-			_start_charge()
+			_on_shoot_pressed()
 		elif key.keycode >= KEY_1 and key.keycode <= KEY_3:
 			set_cue_kind(CueType.ORDER[key.keycode - KEY_1])
 
@@ -625,7 +640,30 @@ func _can_change_cue() -> bool:
 func _on_shoot_pressed() -> void:
 	if _gauge.running:
 		return  # 止める操作は _input で処理済み
+	# 本番の2D表示では打たない: 3Dに切り替えてからゲージを動かす
+	if not _view_mode.is_3d and not _can_cue_in_2d() and _game.can_shoot() and not _stroke.is_active():
+		_view_mode.set_3d(true)
 	_start_charge()
+
+
+## 2D表示でキューを操作できるか(照準がカーソルに追従・クリックで固定・ホイールで微調整)。
+## 本番では2Dでのキュー操作はしない(簡単すぎるため。ユーザー指示)。REFRAIN モード中だけ従来どおり使える。
+func _can_cue_in_2d() -> bool:
+	return _refrain.mode_active
+
+
+## 本番の2D表示でキューを操作しようとした(台の上のクリック・ホイール)とき、3D表示に切り替える。
+## enter_cue_mode: 台の上のクリックなら、そのままキュー操作モードに入る(3Dで台をクリックしたときと同じ)。
+## screen_pos: 操作した位置(画面座標)。台の外なら何もしない。
+func _switch_to_3d_cue(screen_pos: Vector2, enter_cue_mode: bool = true) -> void:
+	if _holding_cue or _stroke.is_active() or _gauge.running or not _game.can_shoot():
+		return
+	var local: Vector2 = _balls_layer.get_global_transform_with_canvas().affine_inverse() * screen_pos
+	if not _table_rect().has_point(local):
+		return
+	_view_mode.set_3d(true)
+	if enter_cue_mode:
+		_toggle_mouse_aim()
 
 
 func _on_assist_toggled(pressed: bool) -> void:
@@ -640,7 +678,6 @@ func _on_spin_changed(x: float, y: float) -> void:
 
 ## ラックを組み直したとき(R キーなど): ブレイクの準備。
 func _on_balls_reset() -> void:
-	_refrain_seen = false
 	_prepare_break(true)
 
 
@@ -744,17 +781,48 @@ func _on_move_cue_ball_requested() -> void:
 
 # --- REFRAIN -------------------------------------------------------------------
 
-## 本番の試合の2回目のショットが終わってから、REFRAIN をまだ開いていない間、REFRAIN ボタンを弱く明滅させる。
+## REFRAIN ボタンの明滅。
+## - チュートリアルの案内(TutorialAdvisor の理由)が出てから REFRAIN を開くまで: はっきり明滅し、周りに光る枠を出す。
+## - REFRAIN モード中は常に、それより控えめに(枠なし)。
 func _update_refrain_attention(delta: float) -> void:
-	var attention: bool = (not _refrain.mode_active and not _refrain_seen
-			and _refrain.live_shot_count >= REFRAIN_ATTENTION_SHOTS)
-	if not attention:
+	var period: float = REFRAIN_BLINK_PERIOD
+	var peak: Color = REFRAIN_BLINK_COLOR
+	var halo: bool = true
+	if _refrain.mode_active:
+		period = REFRAIN_MODE_BLINK_PERIOD
+		peak = REFRAIN_MODE_BLINK_COLOR
+		halo = false
+	elif not is_refrain_attention():
 		_refrain_blink_time = 0.0
 		_refrain_button.self_modulate = Color.WHITE
+		_refrain_halo.visible = false
 		return
 	_refrain_blink_time += delta
-	var k: float = 0.5 - 0.5 * cos(_refrain_blink_time * TAU / REFRAIN_BLINK_PERIOD)
-	_refrain_button.self_modulate = Color.WHITE.lerp(REFRAIN_BLINK_COLOR, k)
+	var k: float = 0.5 - 0.5 * cos(_refrain_blink_time * TAU / period)
+	_refrain_button.self_modulate = Color.WHITE.lerp(peak, k)
+	_refrain_halo.visible = halo
+	_refrain_halo.modulate.a = 0.25 + 0.75 * k
+
+
+## チュートリアルの案内で REFRAIN ボタンを明滅させるか(本番で、明滅させる案内が出ていて、その案内で REFRAIN をまだ開いていない)。
+func is_refrain_attention() -> bool:
+	return (not _refrain.mode_active and TutorialAdvisor.is_enabled() and _tutorial.should_blink()
+			and _tutorial.serial != _refrain_seen_serial)
+
+
+## REFRAIN ボタンの周りに光る枠(明滅用。ボタンの子なのでボタンと一緒に動く)。
+func _build_refrain_halo() -> void:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.draw_center = false
+	style.border_color = REFRAIN_HALO_COLOR
+	style.set_border_width_all(REFRAIN_HALO_WIDTH)
+	_refrain_halo = Panel.new()
+	_refrain_halo.add_theme_stylebox_override("panel", style)
+	_refrain_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_refrain_halo.position = -Vector2.ONE * (REFRAIN_HALO_GAP + REFRAIN_HALO_WIDTH)
+	_refrain_halo.size = _refrain_button.size + Vector2.ONE * (REFRAIN_HALO_GAP + REFRAIN_HALO_WIDTH) * 2.0
+	_refrain_halo.visible = false
+	_refrain_button.add_child(_refrain_halo)
 
 
 ## REFRAIN メニューの中身(1〜3つ前のショットの説明、選べるか、モード中か)をそろえる。
@@ -764,6 +832,7 @@ func _sync_refrain_panel() -> void:
 		infos.append(_describe_shot(entry))
 	var can_pick: bool = _refrain.mode_active or (not _physics.is_any_moving() and not _stroke.is_active())
 	_refrain_panel.set_entries(infos, can_pick)
+	_refrain_panel.set_advice(_tutorial.reasons, TutorialAdvisor.is_enabled())
 	_refrain_panel.set_mode(_refrain.mode_active, _refrain.mode_index)
 
 
@@ -968,7 +1037,7 @@ func _open_panel(panel: ModalPanel) -> void:
 	_cancel_charge()
 	_settings_panel.set_move_cue_ball_enabled(_game.can_shoot() and not _stroke.is_active())
 	if panel == _refrain_panel:
-		_refrain_seen = true
+		_refrain_seen_serial = _tutorial.serial
 		_sync_refrain_panel()
 	_left_pressed = false
 	_orbiting = false
@@ -1112,10 +1181,11 @@ func _update_aim_from_mouse() -> void:
 	aim_direction = to_mouse.normalized()
 
 
-func _toggle_aim_lock() -> void:
+## screen_pos: クリックした位置(画面座標)。台の外なら何もしない。
+func _toggle_aim_lock(screen_pos: Vector2) -> void:
 	if _stroke.is_active() or not _game.can_shoot():
 		return
-	if not _table_rect().has_point(_balls_layer.get_local_mouse_position()):
+	if not _table_rect().has_point(_balls_layer.get_global_transform_with_canvas().affine_inverse() * screen_pos):
 		return
 	aim_locked = not aim_locked
 
@@ -1138,6 +1208,8 @@ func _refresh_labels() -> void:
 	elif _view_mode.is_3d:
 		_aim_state_label.text = (
 				"CUE  DRAG:SPIN  MID:PIVOT" if mouse_aiming else "VIEW  MID-DRAG  CLICK:CUE")
+	elif not _can_cue_in_2d():
+		_aim_state_label.text = "MAP  CLICK TABLE: 3D CUE"
 	else:
 		_aim_state_label.text = "LOCKED  WHEEL: FINE" if aim_locked else "FREE  CLICK: LOCK"
 	_assist_button.text = "ASSIST ON" if assist_enabled else "ASSIST OFF"

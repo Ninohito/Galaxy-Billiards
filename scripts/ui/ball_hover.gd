@@ -7,7 +7,7 @@ extends Node
 ## 3D画面のタグは BallTagOverlay3D が、ここで設定した SelectionTag を読んで描く。
 
 ## 球の半径に加えて、カーソルを球と見なす余白(px)。
-const PICK_MARGIN: float = 4.0
+const PICK_MARGIN: float = 4.0 * TableGeometry.WORLD_SCALE
 
 @onready var _physics: BilliardPhysicsWorld = $"../PhysicsWorld"
 @onready var _balls_layer: Node2D = $"../Table/Balls"

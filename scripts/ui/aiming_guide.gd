@@ -10,9 +10,9 @@ const LINE_COLOR_LOCKED: Color = Color(1.0, 0.92, 0.3, 1.0)
 const TARGET_COLOR: Color = Color(0.3, 0.9, 0.45, 1.0)
 const DEFLECT_COLOR: Color = Color(0.85, 0.85, 1.0, 0.8)
 ## 的球の進路・手球のそれ方の表示の長さ(px)。
-const PATH_LENGTH: float = 26.0
-const DASH: int = 2
-const GAP: int = 3
+const PATH_LENGTH: float = 26.0 * TableGeometry.WORLD_SCALE
+var DASH: int = TableGeometry.px(2.0)
+var GAP: int = TableGeometry.px(3.0)
 
 var aim_direction: Vector2 = Vector2.RIGHT
 var active: bool = false

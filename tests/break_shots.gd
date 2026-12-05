@@ -29,9 +29,9 @@ func _init() -> void:
 		["straight", head],
 		["side-mid T", Vector2(head.x, h * 0.25)],
 		["side-mid B", Vector2(head.x, h * 0.75)],
-		["side-rail T", Vector2(head.x, TableGeometry.BALL_RADIUS + 10.0)],
-		["side-rail B", Vector2(head.x, h - TableGeometry.BALL_RADIUS - 10.0)],
-		["side-near T", Vector2(head.x - 40.0, TableGeometry.BALL_RADIUS + 20.0)],
+		["side-rail T", Vector2(head.x, TableGeometry.BALL_RADIUS + 10.0 * TableGeometry.WORLD_SCALE)],
+		["side-rail B", Vector2(head.x, h - TableGeometry.BALL_RADIUS - 10.0 * TableGeometry.WORLD_SCALE)],
+		["side-near T", Vector2(head.x - 40.0 * TableGeometry.WORLD_SCALE, TableGeometry.BALL_RADIUS + 20.0 * TableGeometry.WORLD_SCALE)],
 	]
 	# [キュー, 強さ, 撞点の縦]
 	var setups: Array = [
@@ -156,7 +156,7 @@ func _mirror_mismatch(a: Dictionary, b: Dictionary, mirror_id: Dictionary, h: fl
 ## 不揃いなら目に見えて非対称になり(JITTER_MIN_ASYMMETRY 以上)、ラックごとに結果が変わることを確認する。
 ## 非対称の度合い = 止まった位置を中心線で反転した自分自身とのずれ(番号 2⇔3 などを入れ替えて比べる)の最大値。
 ## 片方だけポケットに落ちた組は除く(落ちたかどうかは丸め程度の差でも変わるため)。
-const JITTER_MIN_ASYMMETRY: float = 20.0
+const JITTER_MIN_ASYMMETRY: float = 20.0 * TableGeometry.WORLD_SCALE
 
 
 func _check_rack_jitter(world: BilliardPhysicsWorld, layout_source: GameManager) -> int:
@@ -198,7 +198,7 @@ func _check_rack_jitter(world: BilliardPhysicsWorld, layout_source: GameManager)
 	# ラックごとに結果が違う(seed1 と seed2 の止まった位置が同じではない)
 	var differ: bool = false
 	for id in finals[0].keys():
-		if (finals[0][id] as Vector2).distance_to(finals[1][id]) > 5.0:
+		if (finals[0][id] as Vector2).distance_to(finals[1][id]) > 5.0 * TableGeometry.WORLD_SCALE:
 			differ = true
 	if not differ:
 		count += 1
@@ -209,7 +209,7 @@ func _check_rack_jitter(world: BilliardPhysicsWorld, layout_source: GameManager)
 func _check(states: Array[BallState]) -> int:
 	var count: int = 0
 	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
-	var m: float = TableGeometry.POCKET_DROP_DEPTH + 4.0
+	var m: float = TableGeometry.POCKET_DROP_DEPTH + BilliardPhysicsWorld.OUT_OF_FIELD_EXTRA
 	for s in states:
 		if s.is_pocketed:
 			continue

@@ -13,6 +13,8 @@ uniform bool fade_enabled = false;
 // 手球の見かけの半径の何倍の範囲まで透かすか、いちばん透けたときの不透明度。
 uniform float focus_spread = 1.6;
 uniform float min_alpha = 0.3;
+// 狙う球(最小番号の的球)をうっすら光らせる強さ(0 = 通常)。TableView3D が明滅させる。
+uniform float highlight = 0.0;
 
 varying vec3 local_dir;
 
@@ -27,6 +29,7 @@ void fragment() {
 	ALBEDO = texture(pattern, vec2(u, v)).rgb;
 	ROUGHNESS = 0.3;
 	SPECULAR = 0.6;
+	EMISSION = (ALBEDO + vec3(0.35)) * highlight;
 	float alpha = 1.0;
 	if (fade_enabled) {
 		vec3 fc = (VIEW_MATRIX * vec4(focus_center, 1.0)).xyz;

@@ -36,7 +36,7 @@ static func sample(start: Vector2, velocity: Vector2, t: float) -> Dictionary:
 	var pocket: PocketShape = nearest_pocket(start)
 	var u: float = clampf(t / DURATION, 0.0, 1.0)
 	# 入ってきた向きへ少し進んだ点を経由して、穴の奥へ(2次ベジェ)
-	var carry: Vector2 = start + velocity.limit_length(400.0) * CARRY_TIME
+	var carry: Vector2 = start + velocity.limit_length(400.0 * TableGeometry.WORLD_SCALE) * CARRY_TIME
 	var target: Vector2 = pocket.mouth_center + pocket.outward * (TableGeometry.JAW_LENGTH * TARGET_DEPTH_RATIO)
 	var e: float = 1.0 - pow(1.0 - u, 2.0)  # 最初は速く、奥で止まる
 	var pos: Vector2 = start * ((1.0 - e) * (1.0 - e)) + carry * (2.0 * (1.0 - e) * e) + target * (e * e)
@@ -66,7 +66,7 @@ class Tracker:
 	extends RefCounted
 
 	## これより大きく位置が飛んだら、落ちたのではなく盤面を戻したとみなす(1フレームで動ける距離より十分大きい)。
-	const TELEPORT_DISTANCE: float = 40.0
+	const TELEPORT_DISTANCE: float = 40.0 * TableGeometry.WORLD_SCALE
 
 	var _initialized: bool = false
 	var _was_pocketed: bool = false

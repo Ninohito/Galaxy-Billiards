@@ -37,7 +37,7 @@ const HISTORY_SIZE: int = 3
 ## REPLAY で遡れるショットの数(モードに入ったときに選んだショットを含む)。
 const MAX_ATTEMPTS: int = 10
 ## 軌跡に点を足す最小の移動量(px)。
-const TRAIL_MIN_STEP: float = 1.0
+const TRAIL_MIN_STEP: float = 1.0 * TableGeometry.WORLD_SCALE
 
 ## 本番のショットの履歴(新しい順)。{ "snapshot", "data": ShotData, "trails", "fouls": Array }。
 var history: Array[Dictionary] = []

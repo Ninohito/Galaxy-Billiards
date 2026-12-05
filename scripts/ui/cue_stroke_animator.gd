@@ -11,11 +11,11 @@ const REST_TIP_DISTANCE: float = CueRenderer.REST_TIP_DISTANCE
 const IMPACT_TIP_DISTANCE: float = TableGeometry.BALL_RADIUS
 
 ## POWER 0% / 200% 時のテイクバック距離(px)。
-const MIN_PULLBACK_PX: float = 12.0
-const MAX_PULLBACK_PX: float = 52.0
+const MIN_PULLBACK_PX: float = 12.0 * TableGeometry.WORLD_SCALE
+const MAX_PULLBACK_PX: float = 52.0 * TableGeometry.WORLD_SCALE
 ## POWER 0% / 200% 時のフォロースルー距離(px、接触点からの前進分)。
-const MIN_FOLLOW_PX: float = 4.0
-const MAX_FOLLOW_PX: float = 16.0
+const MIN_FOLLOW_PX: float = 4.0 * TableGeometry.WORLD_SCALE
+const MAX_FOLLOW_PX: float = 16.0 * TableGeometry.WORLD_SCALE
 
 ## 各フェーズの所要時間(秒)。強いほど前進が速く、全体が極端に長くならない範囲に調整。
 const PULL_MIN_TIME: float = 0.22
