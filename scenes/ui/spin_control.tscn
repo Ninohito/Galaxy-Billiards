@@ -5,6 +5,6 @@
 [node name="SpinControl" type="Control"]
 layout_mode = 3
 anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
+offset_right = 60.0
+offset_bottom = 60.0
 script = ExtResource("1_spin")

@@ -49,11 +49,11 @@ func sync(trails_on: bool) -> void:
 func set_status(position: int, length: int, index: int, replay_step: int, replay_count: int,
 		can_back: bool, can_forward: bool, can_apply: bool) -> void:
 	if replay_step > 0:
-		_shot_label.text = "REPLAY %d/%d" % [replay_step, replay_count]
+		_shot_label.text = tr("REPLAY %d/%d") % [replay_step, replay_count]
 	elif index > 0:
-		_shot_label.text = "SHOT -%d  %d/%d" % [index, position, length]
+		_shot_label.text = tr("SHOT -%d  %d/%d") % [index, position, length]
 	else:
-		_shot_label.text = "STEP %d/%d" % [position, length]
+		_shot_label.text = tr("STEP %d/%d") % [position, length]
 	_back_button.disabled = not can_back
 	_forward_button.disabled = not can_forward
 	_apply_button.disabled = not can_apply

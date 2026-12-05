@@ -56,35 +56,40 @@ func _draw() -> void:
 
 
 func _draw_diamonds(rail: int, field: Vector2i) -> void:
-	var mid: int = int(float(rail) / 2.0) - 1
+	var d: int = TableGeometry.px(2.0)
+	var half: int = d / 2
+	var mid: int = int(float(rail) / 2.0) - half
 	for k in [1, 2, 3, 5, 6, 7]:
-		var x: int = rail + int(float(field.x) * float(k) / 8.0) - 1
-		draw_rect(Rect2(x, mid, 2, 2), DIAMOND_COLOR)
-		draw_rect(Rect2(x, rail + field.y + mid, 2, 2), DIAMOND_COLOR)
+		var x: int = rail + int(float(field.x) * float(k) / 8.0) - half
+		draw_rect(Rect2(x, mid, d, d), DIAMOND_COLOR)
+		draw_rect(Rect2(x, rail + field.y + mid, d, d), DIAMOND_COLOR)
 	for k in [1, 2, 3]:
-		var y: int = rail + int(float(field.y) * float(k) / 4.0) - 1
-		draw_rect(Rect2(mid, y, 2, 2), DIAMOND_COLOR)
-		draw_rect(Rect2(rail + field.x + mid, y, 2, 2), DIAMOND_COLOR)
+		var y: int = rail + int(float(field.y) * float(k) / 4.0) - half
+		draw_rect(Rect2(mid, y, d, d), DIAMOND_COLOR)
+		draw_rect(Rect2(rail + field.x + mid, y, d, d), DIAMOND_COLOR)
 
 
 func _draw_spots(origin: Vector2, field: Vector2i) -> void:
 	# ヘッドストリング(点線)
 	var head: Vector2i = Vector2i((TableGeometry.get_head_spot() + origin).round())
-	for y in range(4, field.y - 3, 4):
-		draw_rect(Rect2(head.x, int(origin.y) + y, 1, 2), MARK_COLOR)
+	var pitch: int = TableGeometry.px(4.0)
+	var dash: int = TableGeometry.px(2.0)
+	for y in range(pitch, field.y - pitch + 1, pitch):
+		draw_rect(Rect2(head.x, int(origin.y) + y, 1, dash), MARK_COLOR)
 	# ヘッドスポットとフットスポット
 	var foot: Vector2i = Vector2i((TableGeometry.get_foot_spot() + origin).round())
-	draw_rect(Rect2(head.x - 1, head.y - 1, 3, 3), MARK_COLOR)
-	draw_rect(Rect2(foot.x - 1, foot.y - 1, 3, 3), MARK_COLOR)
+	var spot: int = TableGeometry.px(1.0)
+	draw_rect(Rect2(head.x - spot, head.y - spot, spot * 2 + 1, spot * 2 + 1), MARK_COLOR)
+	draw_rect(Rect2(foot.x - spot, foot.y - spot, spot * 2 + 1, spot * 2 + 1), MARK_COLOR)
 
 
 ## ポケットの穴を描く。口の線から奥へ、ジョーの面に挟まれた領域(縁・穴・最深部の3段)。
 func _draw_pockets(origin: Vector2) -> void:
 	for pocket in RailGeometry.build_pockets():
 		var polygon: PackedVector2Array = _shifted(pocket.hole_polygon, origin)
-		_fill_offset(polygon, 1.5, POCKET_RIM)
+		_fill_offset(polygon, 1.5 * TableGeometry.WORLD_SCALE, POCKET_RIM)
 		PixelDraw.fill_polygon(self, polygon, POCKET_HOLE)
-		_fill_offset(polygon, -2.5, POCKET_DEEP)
+		_fill_offset(polygon, -2.5 * TableGeometry.WORLD_SCALE, POCKET_DEEP)
 
 
 func _fill_offset(polygon: PackedVector2Array, delta: float, color: Color) -> void:

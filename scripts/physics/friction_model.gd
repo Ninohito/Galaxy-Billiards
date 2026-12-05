@@ -11,13 +11,13 @@ extends RefCounted
 ## 転がっている間: ROLLING_DECELERATION で一定に減速し、spin は velocity と同じに保つ。
 
 ## 転がり摩擦の減速度(px/s^2)。暫定値(以前の DECELERATION と同じ)。
-const ROLLING_DECELERATION: float = 90.0
+const ROLLING_DECELERATION: float = 90.0 * TableGeometry.WORLD_SCALE
 ## 滑り摩擦の減速度(px/s^2)。暫定値。実物の滑り摩擦係数 0.2 前後を、この台の縮尺(半径6px)に合わせた値。
-const SLIDING_DECELERATION: float = 400.0
+const SLIDING_DECELERATION: float = 400.0 * TableGeometry.WORLD_SCALE
 ## 滑りによる回転の変化の倍率(中身の詰まった球: 1 / (2/5) = 5/2)。
 const SPIN_RESPONSE: float = 2.5
 ## この速さ(px/s)以下で転がっていたら停止させる。
-const STOP_SPEED: float = 5.0
+const STOP_SPEED: float = 5.0 * TableGeometry.WORLD_SCALE
 
 
 static func apply(state: BallState, dt: float) -> void:

@@ -22,13 +22,13 @@ const FIXED_DT: float = 1.0 / 120.0
 ## 描画が遅れたときに1フレームで進める最大ステップ数(超えた分は捨てる)。
 const MAX_STEPS_PER_FRAME: int = 8
 ## これより弱いクッションへの当たりは cushion_hit を出さない(押し付けられたまま転がっているときなど)。
-const CUSHION_HIT_MIN_SPEED: float = 8.0
+const CUSHION_HIT_MIN_SPEED: float = 8.0 * TableGeometry.WORLD_SCALE
 ## 1サブステップで1球が動く最大距離(ボール半径に対する比)。すり抜け防止と、衝突位置の精度のため。
 ## 小さいほど照準線の予測と実際の衝突のずれが減る(0.5 だと的球の向きが数度ずれる)。
 const MAX_MOVE_RATIO: float = 0.1
 const MAX_SUBSTEPS: int = 24  # ブレイクキューの最高速(約1200px/s)でも MAX_MOVE_RATIO を守れる数
 ## 保険の判定: 落ちる深さに、さらにこれだけ外へ出たら落ちた扱いにする(px)。
-const OUT_OF_FIELD_EXTRA: float = 4.0
+const OUT_OF_FIELD_EXTRA: float = 4.0 * TableGeometry.WORLD_SCALE
 ## 同じ瞬間の接触とみなす、接触し始めた時刻の差(秒)。実際の球どうしの衝突が続く時間(約0.2〜0.3ミリ秒)の目安。
 ## この間に重なって起きた接触は、まとめて同時に解く(BallCollision.resolve_group)。暫定値。
 const SIMULTANEOUS_WINDOW: float = 0.00025

@@ -3,6 +3,8 @@ extends RefCounted
 ## UI用の小さなドット絵アイコン(黄色)をコードで作る。
 
 const ICON_COLOR: Color = Color(1.0, 0.92, 0.3, 1.0)
+## アイコンの1ドットの大きさ(画面のpx)。960x540 の UI に合わせて2倍で描く。
+const DOT: int = 2
 
 
 ## dir の向きの小さな三角形(5x5)。color: 色(既定は黄色)。
@@ -23,7 +25,7 @@ static func arrow(dir: Vector2i, color: Color = ICON_COLOR) -> ImageTexture:
 			else:
 				p = Vector2i(2 + j, 4 - along)
 			img.set_pixelv(p, color)
-	return ImageTexture.create_from_image(img)
+	return _texture(img)
 
 
 ## 歯車(11x11、歯8枚、中央に穴)。
@@ -42,4 +44,9 @@ static func gear() -> ImageTexture:
 			var tooth: bool = r <= 5.3 and absf(a) * r <= 0.9
 			if (body or tooth) and r > 1.5:
 				img.set_pixel(x, y, ICON_COLOR)
+	return _texture(img)
+
+
+static func _texture(img: Image) -> ImageTexture:
+	img.resize(img.get_width() * DOT, img.get_height() * DOT, Image.INTERPOLATE_NEAREST)
 	return ImageTexture.create_from_image(img)

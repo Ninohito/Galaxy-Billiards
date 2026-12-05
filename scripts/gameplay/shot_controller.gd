@@ -9,9 +9,9 @@ extends Node
 signal shot_fired(data: ShotData)
 
 ## 強さ 0% / 100% / 200% に対応する手球の初速(px/s。PLAYキュー)。暫定値。キューの種類による倍率は CueType。
-const MIN_SPEED: float = 80.0
-const SPEED_AT_100: float = 400.0
-const SPEED_AT_MAX: float = 800.0
+const MIN_SPEED: float = 80.0 * TableGeometry.WORLD_SCALE
+const SPEED_AT_100: float = 400.0 * TableGeometry.WORLD_SCALE
+const SPEED_AT_MAX: float = 800.0 * TableGeometry.WORLD_SCALE
 ## 撞点の高さ b/半径 から回転への倍率(中身の詰まった球を水平に撞いたとき: 5/2)。
 const SPIN_FROM_TIP_HEIGHT: float = 2.5
 ## 撞点の縦の効き方の曲線: 効く量 = |spin_y| のこの乗(符号は保つ)。1 なら比例、大きいほど中央付近が効きにくい。

@@ -21,16 +21,16 @@ const BASE_VOLUME: Dictionary = {
 	"break": 0.9,
 }
 ## 当たりの強さ(px/s)を音量 0〜1 にする基準(この速さで最大)。
-const BALL_FULL_SPEED: float = 700.0
-const CUSHION_FULL_SPEED: float = 900.0
-const POCKET_FULL_SPEED: float = 450.0
+const BALL_FULL_SPEED: float = 700.0 * TableGeometry.WORLD_SCALE
+const CUSHION_FULL_SPEED: float = 900.0 * TableGeometry.WORLD_SCALE
+const POCKET_FULL_SPEED: float = 450.0 * TableGeometry.WORLD_SCALE
 ## これより弱い当たりは鳴らさない(px/s)。
-const MIN_HIT_SPEED: float = 6.0
+const MIN_HIT_SPEED: float = 6.0 * TableGeometry.WORLD_SCALE
 ## ショットの最初の球どうしの当たりがこれ以上速ければ、ブレイクの音(実際のブレイクの録音)を重ねる(px/s)。
 ## BREAK キュー 160%(初速832px/s)なら越え、PLAY 125%(500px/s)では越えない。
-const BREAK_SOUND_MIN_SPEED: float = 650.0
+const BREAK_SOUND_MIN_SPEED: float = 650.0 * TableGeometry.WORLD_SCALE
 ## ブレイクの音が最大になる速さ(px/s。BREAK 200% の初速1300px/s)。
-const BREAK_FULL_SPEED: float = 1300.0
+const BREAK_FULL_SPEED: float = 1300.0 * TableGeometry.WORLD_SCALE
 ## 音程のばらつき(±)。同じ音が続いても機械的に聞こえないように。
 const PITCH_JITTER: float = 0.04
 ## 当たりの強さで音程を変える(弱い当たりは高く軽く、強い当たりは低く重く)。強さ0 → 1 でこの範囲。

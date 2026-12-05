@@ -5,12 +5,18 @@ extends RefCounted
 ## 寸法は未決定事項のため、すべて暫定。変更する場合はユーザーに確認する。
 ## ポケット口・ツノの形は、ここの値から RailGeometry が組み立てる。
 
+## 世界の縮尺。長さ(px)・速さ(px/s)・加速度(px/s²)はすべてこの倍率を掛けて定義する。時間と角度は掛けない。
+## 全部を同じ倍率にすると動き方は相似になり、打ち心地(時間・強さ・回転の効き)は変わらない。
+## 1.0 = 640x360 の頃の大きさ、1.5 = 960x540(ユーザー指示 B)。戻すときは 1.0 にして project.godot の
+## 画面サイズ(display/window/size/viewport_width・height)を 640x360 にする。
+const WORLD_SCALE: float = 1.5
+
 ## プレイフィールド(クロス面)のサイズ。縦横比 2:1。
-const PLAYFIELD_SIZE: Vector2 = Vector2(416.0, 208.0)
+const PLAYFIELD_SIZE: Vector2 = Vector2(416.0, 208.0) * WORLD_SCALE
 ## レールの幅。プレイフィールドの外周に付く(描画用)。
-const RAIL_WIDTH: float = 16.0
-## ボールの半径(直径12px、描画上は13px)。
-const BALL_RADIUS: float = 6.0
+const RAIL_WIDTH: float = 16.0 * WORLD_SCALE
+## ボールの半径(縮尺1.0で直径12px、描画上は13px。1.5で直径18px、描画上は19px)。
+const BALL_RADIUS: float = 6.0 * WORLD_SCALE
 ## 実寸基準(インチ): ボール直径 2.25" (約5.715cm)、キュー全長 58" (約147.3cm、ボール直径の約25.8倍)。
 const BALL_DIAMETER_INCHES: float = 2.25
 const CUE_LENGTH_INCHES: float = 58.0
@@ -18,25 +24,30 @@ const CUE_LENGTH_INCHES: float = 58.0
 ## ポケットのツノ(ジョー)。クッションの先端(ナックル)と、先端から奥へ向かう傾いた面。
 ## 実際の卓に倣い、クッション面とジョーの面がなす角(内角)は コーナー142°・サイド103°。
 ## ナックルの半径(先端の丸み)。クッションの厚みもこの2倍になる。
-const JAW_RADIUS: float = 2.0
+const JAW_RADIUS: float = 2.0 * WORLD_SCALE
 ## ジョーの面の長さ(ポケットの奥へ向かう)。
-const JAW_LENGTH: float = 14.0
+const JAW_LENGTH: float = 14.0 * WORLD_SCALE
 ## コーナー: 角からナックルの頂点までの、クッション面に沿った距離。口の広さは約1.9球分。
-const CORNER_MOUTH_OFFSET: float = 12.75
+const CORNER_MOUTH_OFFSET: float = 12.75 * WORLD_SCALE
 ## サイド: ポケット中心からナックルの頂点までの、クッション面に沿った距離(口の半幅)。口の広さは約2.3球分。
-const SIDE_MOUTH_HALF: float = 10.8
+const SIDE_MOUTH_HALF: float = 10.8 * WORLD_SCALE
 ## クッション面とジョーの面がなす内角(ラジアン)。142° と 103°。
 const CORNER_JAW_INTERIOR_ANGLE: float = 2.4784
 const SIDE_JAW_INTERIOR_ANGLE: float = 1.7977
 
 ## ボール中心が口の線(ナックルの頂点どうしを結ぶ線)を、この距離だけ越えると落ちる。
 ## 大きいほど、ジョーに当たって跳ね返される余地(ガタつき)が増える。暫定値。
-const POCKET_DROP_DEPTH: float = 5.0
+const POCKET_DROP_DEPTH: float = 5.0 * WORLD_SCALE
 ## 口の縁(リップ): ボール中心が口の線を越えていて、速さがこれ以下なら落ちる(重心が穴の上に出たら重さで落ちる)。
 ## 速いボールは POCKET_DROP_DEPTH まで入らないと落ちないので、ジョーで跳ね返される余地は残る。暫定値(px/s)。
-const POCKET_LIP_FALL_SPEED: float = 80.0
+const POCKET_LIP_FALL_SPEED: float = 80.0 * WORLD_SCALE
 ## 穴の奥の丸みの膨らみ(描画用)。
-const POCKET_BACK_BULGE: float = 3.0
+const POCKET_BACK_BULGE: float = 3.0 * WORLD_SCALE
+
+
+## 縮尺 1.0 のときの長さ px を、今の縮尺の整数ピクセルにする(描画の目盛り・隙間など。最低 1)。
+static func px(length: float) -> int:
+	return maxi(roundi(length * WORLD_SCALE), 1)
 
 
 static func get_playfield_origin() -> Vector2:

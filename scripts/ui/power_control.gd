@@ -23,8 +23,8 @@ const LOCKED_STRIPE: Color = Color(0.12, 0.3, 0.17, 1.0)
 ## 上限の目印(つまみ)。動かせるときは明るい。
 const LIMIT_MARK: Color = Color(1.0, 0.92, 0.3, 1.0)
 const LIMIT_MARK_FIXED: Color = Color(0.3, 0.9, 0.45, 1.0)
-const MARGIN: int = 4
-const TRACK_HEIGHT: int = 8
+const MARGIN: int = 6
+const TRACK_HEIGHT: int = 12
 ## 目盛りの曲がり具合(1 で等間隔、小さいほど高い値の間隔が狭い)。0.515 で 100% がバーの7割の位置(0.5^0.515 ≒ 0.70)。
 const SCALE_EXPONENT: float = 0.515
 ## 上限のドラッグの刻みと範囲。
@@ -129,7 +129,7 @@ func _draw() -> void:
 	if limit_x < inner:
 		var x0: int = left + limit_x
 		draw_rect(Rect2(x0, top + 1, inner - limit_x, TRACK_HEIGHT - 2), LOCKED_BG)
-		for sx in range(x0 - TRACK_HEIGHT, left + inner, 3):
+		for sx in range(x0 - TRACK_HEIGHT, left + inner, 4):
 			for k in range(TRACK_HEIGHT - 2):
 				var px: int = sx + k
 				if px >= x0 and px < left + inner:
@@ -149,7 +149,7 @@ func _draw() -> void:
 	# 目盛り(0/50/100/150/200%)。100%は長くする。値が高いほど間隔が狭い
 	for k in range(5):
 		var tx: int = left + mini(_x_for(0.5 * float(k), inner), inner - 1)
-		var tick_h: int = 5 if k == 2 else 3
+		var tick_h: int = 7 if k == 2 else 4
 		draw_rect(Rect2(tx, top + TRACK_HEIGHT + 1, 1, tick_h), TRACK_BORDER)
 
 	# 上限の目印: 縦線と、上側の小さなつまみ(動かせるときは黄色で大きめ)
@@ -157,12 +157,12 @@ func _draw() -> void:
 		var lx: int = left + limit_x
 		var mark: Color = LIMIT_MARK if adjustable else LIMIT_MARK_FIXED
 		draw_rect(Rect2(lx, top - 1, 1, TRACK_HEIGHT + 2), mark)
-		var grip: int = 2 if adjustable else 1
+		var grip: int = 3 if adjustable else 2
 		draw_rect(Rect2(lx - grip, top - 2 - grip, grip * 2 + 1, grip + 1), mark)
 
 	# つまみ(ゲージの現在位置。動いている間は大きく。上限を超えている間は暗い)
 	var hx: int = left + fill_x
-	var extra: int = 2 if charging else 0
+	var extra: int = 3 if charging else 0
 	var handle: Color = FILL_COLOR if value <= limit + 0.0001 else FILL_EXCESS.lightened(0.25)
-	draw_rect(Rect2(hx - 3, top - 3 - extra, 7, TRACK_HEIGHT + 6 + extra * 2), HANDLE_OUTLINE)
-	draw_rect(Rect2(hx - 2, top - 2 - extra, 5, TRACK_HEIGHT + 4 + extra * 2), handle)
+	draw_rect(Rect2(hx - 4, top - 4 - extra, 9, TRACK_HEIGHT + 8 + extra * 2), HANDLE_OUTLINE)
+	draw_rect(Rect2(hx - 3, top - 3 - extra, 7, TRACK_HEIGHT + 6 + extra * 2), handle)

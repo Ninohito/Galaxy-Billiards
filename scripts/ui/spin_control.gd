@@ -65,7 +65,7 @@ func _set_from_position(pos: Vector2) -> void:
 
 
 func _ball_radius() -> float:
-	return minf(size.x, size.y) * 0.5 - 2.0
+	return minf(size.x, size.y) * 0.5 - 3.0
 
 
 func _draw() -> void:
@@ -73,9 +73,9 @@ func _draw() -> void:
 	var r: int = int(_ball_radius())
 	PixelDraw.fill_disc(self, c, r + 1, OUTLINE_COLOR)
 	PixelDraw.fill_disc(self, c, r, BALL_COLOR)
-	draw_rect(Rect2(c.x - r + 2, c.y, (r - 2) * 2 + 1, 1), CROSS_COLOR)
-	draw_rect(Rect2(c.x, c.y - r + 2, 1, (r - 2) * 2 + 1), CROSS_COLOR)
+	draw_rect(Rect2(c.x - r + 3, c.y, (r - 3) * 2 + 1, 1), CROSS_COLOR)
+	draw_rect(Rect2(c.x, c.y - r + 3, 1, (r - 3) * 2 + 1), CROSS_COLOR)
 	# 撞点の目印(黒縁の黄色い点)
 	var m: Vector2i = c + Vector2i(roundi(spin_x * float(r)), roundi(-spin_y * float(r)))
-	draw_rect(Rect2(m.x - 2, m.y - 2, 5, 5), OUTLINE_COLOR)
-	draw_rect(Rect2(m.x - 1, m.y - 1, 3, 3), MARK_FILL)
+	draw_rect(Rect2(m.x - 3, m.y - 3, 7, 7), OUTLINE_COLOR)
+	draw_rect(Rect2(m.x - 2, m.y - 2, 5, 5), MARK_FILL)

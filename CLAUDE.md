@@ -25,7 +25,18 @@
 
 ## 設計上の決定事項
 - 物理演算は固定時間刻み(目安120Hz)で、描画FPSに依存させない。
-- 論理解像度は暫定で640x360(viewportストレッチ、整数倍表示)。UIの文字は日本語フォントが無いため英語表記。
+- 論理解像度は 960x540(viewportストレッチ。ウィンドウ既定 1920x1080)。以前は 640x360。UIの文字は英語 / 日本語を切り替えられる(下の「言語」)。
+- フォント(ユーザー指示): 本文・数値・ボタンは DotGothic16(16px)、英語の見出し(タイトル・モジュール名・画面の題・SHOOT)は Silkscreen Bold(16px)。どちらも OFL 1.1(`assets/fonts/` にライセンス文、README と SETTINGS の CREDITS に記載)。
+  - テーマ `assets/ui/ui_theme.tres`(project.godot の gui/theme/custom)。既定のフォントと大きさ16、行間 -4。見出しは型の派生 `HeadingLabel` / `HeadingButton`(`theme_type_variation`)。シーンやスクリプトで font_size を個別に上書きしない。
+  - ドット絵として描くため、インポートはアンチエイリアス・ヒンティング・サブピクセル配置をすべてオフ。DotGothic16 は 16px(の整数倍)以外では崩れるので、他の大きさを使わない。DotGothic16 は日本語を含むため約2MB(Web 版が少し重くなる)。
+  - 日本語のときは見出しも DotGothic16 にする(Silkscreen は英字だけ。`Localization.apply` がテーマの HeadingLabel / HeadingButton のフォントを差し替える)。
+- 世界の縮尺 `TableGeometry.WORLD_SCALE`(1.5、ユーザー指示 B: 解像度を上げ、台・ボール・物理を1.5倍にして、ドット絵を高い解像度でそのまま描く)。
+  - 長さ(px)・速さ(px/s)・加速度(px/s²)の定数はすべて「縮尺1.0のときの値 × WORLD_SCALE」で書く(物理・ショットの初速・摩擦・ポケット・ラック・音のしきい値・カメラ距離・3Dの寸法・描画の隙間など)。時間と角度は掛けない。こうすると動きが相似になり、打ち心地(時間・強さ・回転の効き)は変わらない。
+  - 描画の目盛り・隙間など整数ピクセルにしたいものは `TableGeometry.px(縮尺1.0のpx)`。1px の線の太さはそのまま(細かく描ける)。
+  - 確認: `tests/scale_equivalence.gd`(盤面を台に対する割合で決めた200ショットを打ち、止まった位置を縮尺で割って `build/scale_equivalence_<縮尺>.txt` に出す)。1.0 と 1.5 で、落ちた球はすべて一致、7割のショットで止まった位置の差 0.01px 未満(縮尺1.0のpx換算)。残りの差はブレイクなどの浮動小数の丸めによるもので、縮尺を 1.000001 にしただけでも同じ程度ずれる。break_shots・spin_shots の結果も一致(縮尺で割った値)。
+  - UIは 960x540 の座標で直接配置している(拡大しない。以前の 640x360 の配置を1.5倍にし、16px の文字に合わせて各モジュールを幅300pxに広げた)。UIのドット絵アイコン(`pixel_icons.gd`)は1ドット2px。UIは WORLD_SCALE とは別なので、縮尺を戻すときは UI の配置も戻す必要がある(main の 640x360 版のシーンを使う)。
+  - 3D画面・マップの大きさと台の位置は、起動時に画面の大きさから合わせる(`ViewModeController._fit_to_screen`。3D画面の高さ = 画面の高さ × 266/360)。
+  - 戻し方: 台・物理・3Dは `WORLD_SCALE` を 1.0 にし、project.godot の `viewport_width/height` を 640/360(ウィンドウ 1280/720)に戻すだけ(main.tscn の値は起動時に上書きされる。確認済み)。UI は新しいフォントに合わせて 960x540 で配置し直したので、UI まで含めて戻すときは main ブランチ(640x360・既定フォント)へ戻す。縮尺の変更は branch `resolution-960x540` に入っている。
 - テーブル寸法・ボール/ポケットサイズ等の暫定値は `scripts/physics/table_geometry.gd` に集約。未決定事項なので変更時はユーザーに確認する。
 
 ## 物理(Milestone 2 時点)
@@ -44,13 +55,13 @@
 ## Milestone 3a 時点の操作と構成
 - UIは `ui_controller.gd`(AIM/SPIN/POWER/SHOOTの入力と表示)。SHOOTで `ShotData` を作り、`shot_controller.gd` に渡す。UIは物理を直接操作しない。
 - 打てる状態は `GameManager.can_shoot()`(ボール停止中かつ手球が盤上)。全ボール停止で自動的に打てる状態へ戻る。
-- AIMは台の上でカーソルに追従し、クリックで固定/解除、固定中はホイールで0.5度ずつ微調整。照準線と最初の衝突点は `shot_prediction.gd`(幾何計算のみ)で求め、`aiming_guide.gd` が表示する。
+- AIMは台の上でカーソルに追従し、クリックで固定/解除、固定中はホイールで0.5度ずつ微調整(2D表示でのこの操作は REFRAIN モード中だけ。下の「本番の2D表示」)。照準線と最初の衝突点は `shot_prediction.gd`(幾何計算のみ)で求め、`aiming_guide.gd` が表示する。
 - 的球の数字は、カーソルが重なっている間だけ球の少し上に表示する(`ball_hover.gd` + `ball_selection_tag.gd`)。
 - SPINは円の入力。物理に反映するのは縦(Y)だけ(Milestone 3b-2)。横(X)はキューの見た目にだけ使い、横回転・スロー・スクワートは入れない。
 - 簡易リセットは R キー(正式なリセットはMilestone 5)。
 
 ## 仕様変更(ユーザー指示)
-- ショット強度は 0〜200%(`ShotData.MAX_POWER` = 2.0。キューごとの上限あり、下記「キューの切り替え」)。設計書 4-4 の「0.0〜1.0」から拡張。100% = 初速400px/s、200% = 800px/s(`shot_controller.gd`)。
+- ショット強度は 0〜200%(`ShotData.MAX_POWER` = 2.0。キューごとの上限あり、下記「キューの切り替え」)。設計書 4-4 の「0.0〜1.0」から拡張。100% = 初速400px/s、200% = 800px/s(縮尺1.0での値。px の値はこの文書ではすべて縮尺1.0のとき。`shot_controller.gd`)。
 - 強さの指定は、上下するタイミングゲージ(`power_gauge.gd`)を止める方式。SHOOT(またはEnter)で動き出し、クリック(またはEnter)で止めて即発射。値が高いほどゲージが速く動く。
 - ゴーストボールと分離角の表示はON/OFF切替(AIMブロックの ASSIST ボタン)。OFFでも手球が描く照準線(最初の接触点まで)は常に表示する。
 
@@ -93,16 +104,28 @@
 - 完全に揃ったラックでも計算の丸めでわずかに非対称(止まった位置で約5px)だが、見た目はほぼ左右対称だった。不揃いにすると 90〜250px ほど非対称になる(`tests/break_shots.gd` の rack jitter)。
 
 ## ヘッドレス検証(tests/)
+- `tests/scale_equivalence.gd`: 縮尺を変えても動きが相似か確かめる記録(上の「設計上の決定事項」の世界の縮尺)。縮尺を変えて2回流し、出力を比べる。
+- `tests/localization.gd`: 日本語表示(訳されていない英語・枠からのはみ出し・英語に戻せること)。
+- `tests/capture_screens.gd`: ウィンドウを開いて 3D・2D・SETTINGS・ブレイク後の REFRAIN(軌跡 2D/3D・メニュー・APPLY の確認)・ファウル表示・REFRAIN メニューの ADVICE の画面を `build/screen_*.png` に保存する(末尾に `-- ja` で日本語、`build/screen_ja_*.png`。--headless では描画されない。モーダルを開いている間は tree が止まるので、ボタンの弾むアニメーションが途中で写ることがある)。
+- `tests/view_switch.gd`: 本番の2Dではキューを操作できず3Dに切り替わること、REFRAIN 中は2Dで操作できること、Shift の俯瞰でマップを隠すことを確認する。
 - `tests/physics_soak.gd`: ランダム300ショットで、すり抜け・NaN・停止しない・静止時の重なりを検出する。
 - `tests/game_flow.gd`: main.tscn を使い、正しいブレイク / 空振り / スクラッチ復帰 / 違う球へのファーストタッチを確認する。
 - `tests/spin_shots.gd`: 手球と的球を一直線に置き、撞点の縦だけを変えて当てる。押しほど前・引きほど手前に止まること(単調)、近距離のフル引きが戻ることを確認する。
 - `tests/break_shots.gd`: まっすぐ・サイドブレイク(手球の位置5通り)× キュー・強さ・撞点で、照準を少しずつずらして打ち、入った球・スクラッチ・ファーストタッチ・停止時間と、物理の異常を確認する。照準 ±0.2°・±0.4° のブレイクが左右反転の結果になること(同時衝突の処理。完全に揃ったラックで。打って1秒後の位置で比べる。止まるまで待つとクッションを何度も経て丸めの差が数px に広がるため、止まった位置のずれは参考表示のみ)と、不揃いのラックでまっすぐのブレイクが非対称になりラックごとに結果が変わることも確認する。統計の表は本番と同じ不揃いのラック(種は固定)で打つ。
+- `tests/tutorial_advice.gd`: チュートリアルの案内の理由とブレイクの評価、REFRAIN 画面の ADVICE のページ(下の「チュートリアル」)。
+- `tests/tutorial_scenes.gd`: ランダムな盤面(400本、種は固定)で打ち、理由ごとに最初の例の盤面と ADVICE を `build/tutorial_<理由>.png` に保存し、判定に使った値(遮られた割合・ポケットごとのカットの角度・転がった道のり)を出す(ウィンドウを開いて実行)。案内が場面に合っているかを目で確かめる用。
 - `tests/refrain_retry.gd`: REFRAIN モード(履歴、2つ前のショットに入る、同じショットが同じ結果になること、左矢印・REPLAY・ショット中の左矢印、軌跡のトグル、モード中の R 無効、EXIT で本番に戻ること、タイムラインの左右(本番の古いショットの前まで遡る・右で結果へ進む)、軌跡が打った直後に切り替わること、REPLAY で遡ることと上限、REPLAY のスクラッチで手球が待ち台のクリックで戻ること、APPLY の確認と反映・履歴の置き換え、R で履歴が消えること)を確認する。
 - 実行: `<Godot実行ファイル> --headless --path . -s res://tests/physics_soak.gd`(game_flow も同様)。物理・ルールを変えたら全部流す。
 
 ## Milestone 3b-1: 3D視点(ユーザー指示)
 - 物理は2Dのまま(ジャンプなし)。3Dは表示だけで、ボールは常にクロス面上(高さ=半径)として描く。
 - 主画面を TAB(または右上の VIEW ボタン)で 2D⇔3D 入れ替え(`scripts/ui/view_mode_controller.gd`)。起動時は3D表示(ユーザー指示)。
+- 本番の2D表示(ユーザー指示: 2Dでのキュー操作は簡単すぎるので本番ではやめる): 2Dは盤面を見るマップとして使い、照準はカーソルに追従しない。キューを操作しようとすると3Dに切り替わる(`UIController._can_cue_in_2d` / `_switch_to_3d_cue`)。
+  - 台の上のクリック → 3Dに切り替えてキュー操作モードへ(3Dで台をクリックしたときと同じ)。ホイール → 3Dに切り替えるだけ(照準は変えない)。SHOOT / Enter → 3Dに切り替えてゲージを動かす。台の外のクリックは何もしない。
+  - 手球を動かす(ボールインハンド)のは2Dでもできる(キュー操作ではないため)。SPIN・POWER などの UI もそのまま使える。
+  - REFRAIN モード中は従来どおり2Dでキューを操作できる(カーソル追従・クリックで固定・ホイールで微調整)。
+  - AIM モジュールの案内は本番の2Dでは「MAP  CLICK TABLE: 3D CUE」。
+  - 確認: `tests/view_switch.gd`(本番の2Dのクリック・台の外・ホイール・SHOOT、REFRAIN 中の2Dの固定、Shift の俯瞰でのマップ非表示)。
 - 3D表示中のマップ表示: 2Dの台(Table ノード)を透明背景の `MapViewport` へ移して描き、`MapOverlay` が補色・半透明で画面全体に重ねる(`shaders/map_overlay.gdshader`、風来のシレン風)。AIMモジュールの MAP ボタンでオン/オフ。2Dに戻すと Table を元の位置へ戻す。CanvasGroup は Compatibility レンダラーで台の描画が消えたため不採用。
   - マップ上のボールも基本は補色・半透明。カーソルを合わせた球とその NEXT の球だけ、`MapBallHighlight`(`scripts/rendering/map_ball_highlight.gd`、Main の MapOverlay の直後)が通常の色で上に重ねる。どの球かは SelectionTag の target / next_target を読むだけ。
   - ホバー判定(`ball_hover.gd`)は、3Dではまず3D画面の球(`TableView3D.pick_ball`、レイと球の交差)を調べ、無ければマップ表示中のときだけマップ上の球を調べる。キュー操作モード(カーソル固定)中は出さない。
@@ -114,11 +137,12 @@
   - 視点モード(既定): 中ボタンドラッグ / トラックパッド2本指で手球中心に視点を回す(左右=回り込み、上下=高さ 3〜85°)、ホイール・↑↓で高さ、Cでキューの真後ろへ。ショット後にボールが止まると真後ろへ戻る(高さは保つ)。
   - 台の上(レール・球を含む。`TableView3D.is_on_table`)をクリックでキュー操作モード(台の外のクリックでは入らない)(マウス固定・感度は以前の半分。AIMモジュールがオレンジになり「CUE」表示)。移動: 左右=手球中心にキューを回す、上下=先端の上下(撞点Y。感度は `CUE_TIP_Y_SENSITIVITY` 0.0016/px でドラッグの0.4倍)。左ドラッグ=キューの平行移動=撞点を上下左右に。中ボタンドラッグ / 2本指=キュー中央をブリッジ(支点)とした回転(手元を右へ→先端は左へ、手元を上へ→先端は下へ。撞点の限界で止まる)。ホイール=0.5度微調整、クリック / Esc=視点モードへ。
   - 拡大・縮小(ユーザー指示): トラックパッドのピンチ / Ctrl(Cmd)+ホイール / + - キー(視点モード・キュー操作モードとも)。カメラの距離に倍率 `CameraRig3D.zoom`(0.5〜2.5、1段階1.15倍)を掛ける。通常・キュー操作モード・手球を動かしている間に効き、俯瞰(Shift・ショット後の自動俯瞰)は台全体を映すため効かない。保存はしない。ピンチの向きと量は実機未確認。
-  - Shift を押している間は俯瞰(台の前=2D画面の下側から台全体)。俯瞰中の中ボタンドラッグ / 2本指 / ホイールは台の周りを回る(キュー操作モード中でも)。
+  - Shift を押している間は俯瞰(台の前=2D画面の下側から台全体)。俯瞰中の中ボタンドラッグ / 2本指 / ホイールは台の周りを回る(キュー操作モード中でも)。俯瞰中は2Dのマップ表示を隠す(ユーザー指示。フェードで消え、離すと戻る。`ViewModeController.set_map_suppressed`)。
   - 細かい操作は Alt(Option)で1/4(Shift は俯瞰に使うため変更)。
   - クリックとドラッグは、押している間の移動量 `CLICK_SLOP`(4px)で区別する(離したときに判定)。
   - トラックパッド2本指(パンジェスチャー)・ホイールの回転の向きと量は実機未確認。逆なら符号・感度定数を調整する。
   - キュー操作モード中の視点: 右ドラッグ / 矢印キー(キューは動かさない。REFRAIN 中の ←→ はタイムライン)。SETTINGS の「CUE CAMERA ASSIST」(`GameSettings.cue_camera_assist`、既定ON)がONなら、キュー操作モードに入ると視点がキューの真後ろへ戻り(高さは4〜30°に収める)、視点は感度0.1倍(`CameraRig3D.CUE_LOOK_SENSITIVITY`)で左右±25°・上下±10°だけ動き、操作をやめて0.4秒後からゆっくり(毎秒1.5の割合で)まっすぐの目線へ戻る(`camera_rig_3d.gd` の `set_cue_mode` / `look`)。OFFなら視点モードと同じ感度で自由に回る。
+- 狙う球(最小番号の的球、`NineBallRules.get_lowest_target`)の3D表示(ユーザー指示: 3Dでもわかりやすく、うっすら明滅): 足元の細い白い輪(不透明度0.25〜0.7で明滅)、2Dの `TargetIndicator` と同じ広がる波紋(`TargetIndicator.pulse`)、球自体のかすかな光(`shaders/ball_3d.gdshader` の `highlight`、最大0.3)。明滅の周期は2Dの波紋と同じ2.7秒で、波紋の出始めがいちばん明るい。ボールが動いている間は出さない(`TableView3D._update_target_marks`)。確認: `tests/view_switch.gd`。
 - 手球の手前の球を透かす: 3Dで、手球よりカメラ側にある球のうち、手球を隠している部分だけ不透明度を最低0.3まで下げる(`shaders/ball_3d.gdshader` の `focus_*`、`depth_prepass_alpha`。毎フレーム `TableView3D._update_ball_fade` が手球の位置を渡す)。手球自身・手球が無いときは透かさない。
 - SPINモジュールの矢印ボタンで撞点の X・Y を 0.1 ずつ増減(2D・3Dとも)。
 - ショット後の自動俯瞰: 手球を撞いた瞬間(`GameManager.shot_started`)から、ボールが止まって打てる状態に戻るまで、打つ直前のカメラに近い側の長レール沿い(2D画面の下側か上側)から台全体を映す(ユーザー指示。以前は打つ直前の向きのまま引いていた)。SETTINGS でオン/オフ(既定オン)。Shift の俯瞰(台の前から)が優先。
@@ -132,7 +156,7 @@
 - 画面上部: 左上の歯車ボタン = SETTINGS、右上の REFRAIN ボタン = REFRAIN(下の「REFRAIN」の節)。
 - 共通部分は `scripts/ui/modal_panel.gd`(開いている間は `get_tree().paused`、パネルだけ `PROCESS_MODE_ALWAYS`。CLOSE / Esc / 外側クリックで閉じる)。シーンは `scenes/ui/settings_panel.tscn` と `refrain_panel.tscn`。
 - 設定値は `scripts/settings/game_settings.gd`(static 変数、`user://settings.cfg` に保存)。表示・音・軽量化の好みだけを置き、物理・ルールの値は置かない。`save()` で `GameSettings.revision` が進み、反映する側(SoundManager など)はその変化を見て読み直す。
-- SETTINGS 画面はタブ(ユーザー指示): DISPLAY(表示: AUTO OVERVIEW・HIDE MAP DURING SHOT・CUE CAMERA ASSIST)/ SOUND(MASTER・SOUND EFFECTS・MUSIC のつまみ、0〜100 を5刻み)/ PERFORMANCE(軽量化)/ CREDITS(音源とGodotのライセンス表記。CREDITS.md と内容を合わせる)。MOVE CUE BALL は設定ではなく操作なので、タブの外(下)に置く。
+- SETTINGS 画面はタブ(ユーザー指示): GAME(TUTORIAL・LANGUAGE)/ DISPLAY(表示: AUTO OVERVIEW・HIDE MAP DURING SHOT・CUE CAMERA ASSIST)/ SOUND(MASTER・SOUND EFFECTS・MUSIC のつまみ、0〜100 を5刻み)/ PERFORMANCE(軽量化)/ CREDITS(音源とGodotのライセンス表記。CREDITS.md と内容を合わせる)。MOVE CUE BALL は設定ではなく操作なので、タブの外(下)に置く。
   - 各タブの行はシーンに置かず `settings_panel.gd` の `_build_pages` で組み立てる(`_add_switch` / `_add_choice` / `_add_slider`)。項目を増やすときは GameSettings と `_build_pages` に足す。シーン(`settings_panel.tscn`)は枠・タブ・ページ・下の MOVE だけ。
 - ドット絵アイコン(歯車・矢印)は `scripts/ui/pixel_icons.gd`。
 
@@ -158,7 +182,9 @@
   - モード中は REFRAIN ボタン・メニュー・ツールバーが青(`scripts/ui/refrain_style.gd`)。REFRAIN ボタンの下にツールバー(`scenes/ui/refrain_toolbar.tscn` + `refrain_toolbar.gd`): 位置の表示、左右の矢印(タイムライン)、REPLAY、APPLY、TRAIL ON/OFF。SLOW・STEP(コマ送り)・MARKS(印)・LAYOUT(配置記録)は置き場所だけ(押せない。ユーザー指示で中身は後)。
   - メニューの EXIT REFRAIN で、モードに入る前の本番の盤面と UI の状態(照準・撞点・キュー・ブレイクかどうか・ファウル表示)に戻る。モード中のショットは本番の履歴・試合の数に入らない。モード中は R(ラックの組み直し)は効かない。
   - 本番のボールが動いている間はモードに入れない(モード中の切り替え・EXIT はいつでも)。
-- 明滅: 本番の試合の2回目のショットが終わってから、REFRAIN メニューを一度開くまで、REFRAIN ボタンが弱く明滅する(`self_modulate`)。R で組み直すとまた2回目の後から。
+- 明滅(`UIController._update_refrain_attention`、`self_modulate`):
+  - チュートリアルの案内(下の「チュートリアル」。WEAK_BREAK だけのときは除く)が出てから、REFRAIN メニューを開くまで、はっきり明滅する(周期1.2秒・明るさ最大1.6倍、ボタンの周りに黄色の枠 `_refrain_halo`)。開くと、その案内では止まる(`_refrain_seen_serial`)。以前の「2回目のショットの後」は廃止(ユーザー指示)。
+  - REFRAIN モード中は常に、それより控えめに明滅する(周期2.6秒、明るさ最大1.25倍、枠なし。ユーザー指示)。確認: `tests/refrain_retry.gd`。
 - 構成: `scripts/gameplay/refrain_manager.gd`(Main の RefrainManager)。
   - 本番の直近3本を `history` に持つ(打つ直前の状態・ShotData・軌跡・ファウル)。打つ直前の状態は `GameManager.pre_shot(snapshot, data)` で受け取る(`capture_snapshot`: 球の位置・向き・ポケット済みか、手球を動かせる状態、ブレイク前か)。盤面を戻すのは `GameManager.restore_snapshot`(全ボールを止め、ルールの途中経過は捨てる)。
   - `enter(index, live_ui)` / `exit()` / `back()` / `forward()` / `start_replay()`(遡ったショットの記録を返す)/ `apply()` / `can_back()` / `can_forward()` / `can_apply()` / `node_info()`(今の盤面から打つショットと、この盤面になったショット)。タイムラインは `timeline`(古い順。各項目は打つ前・打った後の盤面、ShotData、軌跡、ファウル、本番か)と `position`。REPLAY 用のモード中のショットの記録は `attempts`(新しい順、最後がモードに入ったときのショット)、遡った数は `replay_step`。本番の UI の状態は UI から預かって `exit()` で返す。照準などを戻すのは UI(`UIController._enter_refrain` / `_timeline_back` / `_timeline_forward` / `_sync_to_timeline` / `_replay` / `_exit_refrain`)。
@@ -166,8 +192,34 @@
   - REPLAY は盤面を戻して、遡ったショットの ShotData をストロークの演出から打ち直す(再計算)。物理は固定刻みで決定的なので、同じ実行中なら元と同じ結果になる(テストで確認)。R1 の案では位置の記録から再生する予定だったが、回転の見た目・スローやコマ送り(今後)との相性から再計算にした。
   - 軌跡は `BilliardPhysicsWorld.stepped`(動いている間、固定刻みごと)で、動いた球の位置を1px以上動くたびに記録する。表示するのは常に直前のショットの軌跡(ユーザー指示): モードに入ったときは選んだショット、打ったらその結果が出た時点でそのショット、REPLAY では遡ったショット、左右の矢印では行き来したショット。本番(モードの外)では表示しない。表示は `shown_trails()`(モード中・TRAIL ON のときだけ)。
 - 表示: 2D = `scripts/rendering/refrain_trail_renderer.gd`(Table の一番下。手球は白、的球はその色の線、止まった位置に点線の輪、落ちた球は×。マップ表示の中では描かない)、3D = `TableView3D._rebuild_trails`。
+  - 色(ユーザー指示: 色付きの球の軌跡が見づらい): 色付きの球は球の色を白へ45%寄せた明るいパステル調で、不透明度は線0.8・止まった位置0.9(手球の白は0.45・0.55のまま)。8番は白と区別できるよう薄い藤色(`RefrainTrailRenderer.trail_color` / `trail_alpha`。3Dも同じ)。
 - メニュー: `scripts/ui/refrain_panel.gd` + `scenes/ui/refrain_panel.tscn`(1〜3つ前のショットのボタンと説明 "BREAK 200%  OK" など、モード中は EXIT REFRAIN)。
 - 今後: R2 = 何を変えたかの表示・軌跡を複数回分 / R3 = SLOW・STEP・MARKS / R4 = LAYOUT(配置の記録)。
+
+## 言語(ユーザー指示: 日本語版との切り替え)
+- SETTINGS の GAME タブの LANGUAGE(ENGLISH / 日本語。`GameSettings.language` "en" / "ja"、既定 "en"、`[game]` に保存)。反映は `scripts/settings/localization.gd`(`GameSettings.apply_engine` から。`TranslationServer.set_locale` と見出しのフォント)。
+- 訳は `assets/i18n/ja.po`(project.godot の `internationalization/locale/translations`)。msgid は英語の表記そのもの。Label・Button の文字は Godot が自動で訳す(text が msgid と一致するとき)ので、シーンやスクリプトの英語はそのまま書く。数値を入れる文字は書式を先に訳す(`tr("REPLAY %d/%d") % [...]`)。キューの名前(PLAY など)・ファウルの名前も `tr`(ファウルの表示は `UIController._foul_message`)。
+- 文字を足すときは ja.po にも足す。日本語は全角が 16px(半角2文字分)なので、枠に収まるよう改行を入れる(ADVICE は1行23字、設定の説明は32字まで)。
+- 確認: `tests/localization.gd`(日本語にして各画面・ADVICE の全文を開き、訳されていない英語と枠からのはみ出しを調べ、英語に戻せることを確かめる)、`tests/capture_screens.gd -- ja`(`build/screen_ja_*.png`)。Web 版の pck に ja.po が入ることを確認済み。クレジットは英語のまま。
+
+## チュートリアル(ユーザー指示: ビリヤードを始めたての人向け。今は REFRAIN ボタンの明滅だけ。案内の中身は今後)
+- `scripts/gameplay/tutorial_advisor.gd`(Main の TutorialAdvisor)。本番のショットが終わるたびに、案内の理由 `reasons` を求める(REFRAIN モード中のショットは見ない)。次の本番のショットを打つと消え、R でも消える。明滅させる案内が新しく出るたびに `serial` が進む(`should_blink`)。盤面と結果を読むだけで、物理・ルールは変えない(ファウルは Rule Manager の結果を使う)。
+  - 打ったショットについて:
+    - NO_POCKET: ブレイク以外で的球が1つも落ちなかった。
+    - TOO_STRONG: ブレイク以外で的球が落ちず、どれかの球が台の長い辺の0.9倍以上転がった(`TOO_STRONG_LENGTHS`。道のりは `BilliardPhysicsWorld.stepped` ごとに足す)。手球だけを打つと PLAY 100% で約0.7、125% で約1.0、BREAK 200% で約3.0。
+    - WEAK_BREAK: ブレイクの評価が WEAK(下)。ブレイクでは NO_POCKET・TOO_STRONG は出さない。REFRAIN の明滅はしない(ユーザー指示: ブレイクの案内は REFRAIN を使わない。`NO_BLINK_REASONS`)。
+    - ファウルは種類ごとに区別する(ユーザー指示): SCRATCH(手球が落ちた)・WRONG_FIRST(最初に違う球へ当てた)・NO_CONTACT(どの的球にも当たらなかった)。
+  - 止まった後の盤面(次のショット)について。手球を動かせる状態(ファウルの後)では出さない:
+    - BLOCKED_PATH: 手球から狙う球(最小番号)への当て方(ゴーストボールの位置を ±75° に31通り)の半分以上(`BLOCKED_FRACTION`)が、ほかの球に遮られている(まっすぐの経路のみ。クッションは見ない)。
+    - RAIL_STRAIGHT: 狙う球がレールに沿っていて(球の端からクッションまで半径以内)、手球がそのレールにほぼ垂直(20°以内)で遠い(台の短い辺の半分以上)。
+    - THIN_CUT: どのポケット(口の中央)へ入れるにも、カットの角度が70°以上(`THIN_CUT_DEG`、`best_cut_angle`。途中の球・ツノは見ない)。
+  - 理由は重なることがある(RAIL_STRAIGHT のときは THIN_CUT も出やすい)。どれを案内するかは今後の表示側で決める。数値はすべて暫定。
+  - クッションに張り付いた手球の案内は入れない(ユーザー指示: 一旦不要)。打ち方の基本は別の方法で導入する(ユーザー指示)。
+- ブレイクの評価 `scripts/gameplay/break_evaluator.gd`(ユーザー指示: 簡単な評価): 盤上の的球がラックの中心から離れた平均距離(球の直径単位。落ちた球は満点の距離として数える)と落ちた数から 0〜100 点、WEAK(35未満)/ FAIR / GOOD(60以上)。直前のブレイクの評価は `TutorialAdvisor.last_break`。画面にはまだ出していない。
+  - 目安(`tests/tutorial_advice.gd` の表、ラック8種): BREAK 200% は 47〜85(WEAK なし)、160% は 31〜48、120% は半分が WEAK、BREAK 80%・PLAY 125% 以下はほぼ WEAK。
+- REFRAIN 画面の ADVICE(ユーザー指示: ミスのジャンル分けと解説。簡易版で、後で設計し直す): 直前の本番のショットの理由を、ジャンル(FOUL / POCKETING / SPEED / POSITION。BREAK は REFRAIN に出さない)・題・解説(英語3行まで)で1つずつ出し、複数あれば左右の矢印でページをめくる。ファウルを先に出す。文とジャンルは `scripts/ui/tutorial_hints.gd`、表示は `RefrainPanel.set_advice`(行はスクリプトで組み立てる。窓は縦に広げた)。チュートリアル OFF なら案内は出さず、その旨を出す。
+- オン/オフ: SETTINGS の GAME タブの TUTORIAL(`GameSettings.tutorial_mode`、既定ON、`[game]` に保存)。案内を出すかの判定は `TutorialAdvisor.is_enabled()` に集める(今後ストーリーが入ったら、最初の試合だけ特別にする判定をここに足す)。OFF でも理由は求める(表示側が見ない)。
+- 確認: `tests/tutorial_advice.gd`(ブレイクの評価の表、強すぎるの目安の表、作った盤面での各理由、ゲームの中で弱いブレイクだけでは明滅しない・ほかの理由で明滅・開くと止まる・OFF なら明滅しない)。
 
 ## 効果音(ユーザー指示: 球の音とUIの音。爽快感のあるリアルな音にしたいのでフリー音源。BGMはなし)
 - 音のファイルは `assets/audio/sfx/`(CC0 のフリー音源。出典は `assets/audio/CREDITS.md`)。
@@ -192,7 +244,7 @@
   - ポケット判定(`physics_world.gd` の `_check_pocket`): `PocketShape.should_drop` と同じ式を、配列に写した値でその場で計算する(関数呼び出しが物理の半分以上を占めていた)。摩擦の後の2回目の判定は、縁から落ちうる遅い球だけ見る(摩擦は位置を変えないため)。決まった乱数の200ショットで止まった状態が完全に一致し、物理は約2倍速くなった(physics_soak 18.2秒 → 9.4秒)。
   - 3Dでマップが完全に消えている間は、2Dの台(Table)を非表示にして描かない(見えないのにボールを毎フレーム描き直していた。表示に戻ると今の状態で描き直される)。
   - 3D画面の番号タグ(`BallTagOverlay3D`)は、何も出していない間は描き直さない。
-- 軽量化の設定(SETTINGS の PERFORMANCE): FRAME RATE LIMIT(上限なし / 60 / 30。`Engine.max_fps`。物理は固定刻みなので結果は同じ)、MAP REFRESH(FULL / HALF。HALF は3Dのマップを1フレームおきに描き直す)。3D画面はもともと低い解像度(640×266)なので、解像度を下げる設定は置いていない(軽くならず見た目だけ粗くなるため)。
+- 軽量化の設定(SETTINGS の PERFORMANCE): FRAME RATE LIMIT(上限なし / 60 / 30。`Engine.max_fps`。物理は固定刻みなので結果は同じ)、MAP REFRESH(FULL / HALF。HALF は3Dのマップを1フレームおきに描き直す)。3D画面はもともと低い解像度(960×399。縮尺1.0では640×266)なので、解像度を下げる設定は置いていない(軽くならず見た目だけ粗くなるため)。
 
 ## Web版(GitHub Pages)(ユーザー指示)
 - 書き出し設定は `export_presets.cfg` の「Web」(出力 `build/web/index.html`。`build/` は git に入れない)。スレッドなし(`variant/thread_support=false`)なので、GitHub Pages のように COOP/COEP ヘッダーを付けられない場所でも動く。PWA はオフ(キャッシュで更新が遅れるのを避ける)。`tests/` と `documents/` は書き出さない。

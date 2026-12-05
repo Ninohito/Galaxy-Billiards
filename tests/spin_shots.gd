@@ -3,6 +3,7 @@ extends SceneTree
 ## 期待: 押し(+)は手球が前へ進み、中心(0)付近は止まる/少し進む、引き(-)は手前へ戻る。
 ## 実行: <Godot> --headless --path . -s res://tests/spin_shots.gd
 
+## 距離・位置は縮尺 1.0 のときの px(TableGeometry.WORLD_SCALE を掛けて使う)。
 const DISTANCES: Array[float] = [40.0, 120.0]
 const SPINS: Array[float] = [1.0, 0.5, 0.0, -0.5, -1.0]
 const POWERS: Array[float] = [0.5, 1.0]
@@ -16,10 +17,11 @@ func _init() -> void:
 	for power in POWERS:
 		for gap in DISTANCES:
 			var line: String = "power %3d%% gap %3dpx :" % [roundi(power * 100.0), roundi(gap)]
+			var gap_px: float = gap * TableGeometry.WORLD_SCALE
 			var results: Array[float] = []
 			for spin_y in SPINS:
-				var cue_start: Vector2 = Vector2(100.0, 104.0)
-				var object_start: Vector2 = cue_start + Vector2(gap + TableGeometry.BALL_RADIUS * 2.0, 0.0)
+				var cue_start: Vector2 = Vector2(100.0, 104.0) * TableGeometry.WORLD_SCALE
+				var object_start: Vector2 = cue_start + Vector2(gap_px + TableGeometry.BALL_RADIUS * 2.0, 0.0)
 				var cue: BallState = BallState.new(0, cue_start)
 				var obj: BallState = BallState.new(1, object_start)
 				var states: Array[BallState] = [cue, obj]
@@ -38,7 +40,7 @@ func _init() -> void:
 				# 当たった位置から、手球が最終的にどれだけ進んだか(+ = 前、- = 戻った)
 				var after: float = cue.position.x - contact_x if not is_nan(contact_x) else NAN
 				results.append(after)
-				line += "  y%+.1f:%+6.1f" % [spin_y, after]
+				line += "  y%+.1f:%+6.1f" % [spin_y, after / TableGeometry.WORLD_SCALE]
 			print(line)
 			# 押しほど前、引きほど後ろ(単調)になっているか
 			# (弱い強烈な引きは、当たる前に勢いを失って届かないことがある = nan。比較から外す)

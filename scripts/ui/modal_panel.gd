@@ -47,7 +47,7 @@ func _gui_input(event: InputEvent) -> void:
 	# パネルの外(暗くした部分)をクリックしたら閉じる
 	var mouse: InputEventMouseButton = event as InputEventMouseButton
 	if mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
-		if not _window.get_global_rect().has_point(mouse.global_position):
+		if not _window.get_global_rect().has_point(_window.get_global_mouse_position()):
 			close()
 		accept_event()
 

@@ -1,0 +1,147 @@
+extends SceneTree
+## 本番の2D表示ではキューを操作できず、操作しようとすると3Dに切り替わること、REFRAIN 中は2Dのキュー操作が残ること、
+## 3Dで Shift を押している間はマップ表示を隠すことを確かめる(ヘッドレス)。
+## 実行: <Godot> --headless --path . -s res://tests/view_switch.gd
+
+var _problems: int = 0
+var _evaluated: int = 0
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	print("%s %s" % ["ok  " if ok else "FAIL", label])
+	if not ok:
+		_problems += 1
+
+
+func _click(pos: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
+	var e: InputEventMouseButton = InputEventMouseButton.new()
+	e.button_index = button
+	e.position = pos
+	e.global_position = pos
+	e.pressed = true
+	root.push_input(e, true)
+	var r: InputEventMouseButton = e.duplicate()
+	r.pressed = false
+	root.push_input(r, true)
+
+
+func _frames(count: int) -> void:
+	for i in range(count):
+		await process_frame
+
+
+func _run() -> void:
+	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await _frames(5)
+	var ui: UIController = main.get_node("GameUI")
+	var gm: GameManager = main.get_node("GameManager")
+	var sc: ShotController = main.get_node("ShotController")
+	var view: ViewModeController = main.get_node("ViewModeController")
+	# 起動時は3Dで、台は MapViewport の中にある。UI が持っている参照を使う
+	var balls: Node2D = ui._balls_layer
+	gm.shot_evaluated.connect(func(_f: Array[NineBallRules.FoulReason]) -> void: _evaluated += 1)
+
+	# 手球を動かせる状態(ブレイク前)は外して、普通に打てる状態にする
+	gm.ball_in_hand = false
+	gm.ball_in_hand_behind_head_string = false
+
+	# 本番: TAB で2Dマップに切り替えられる
+	view.set_3d(false)
+	await _frames(3)
+	_check(not view.is_3d, "live: switch to 2D map")
+	# 照準はカーソルに追従しない(固定のまま)
+	var aim_before: Vector2 = ui.aim_direction
+	ui.aim_locked = false
+	await _frames(3)
+	_check(ui.aim_direction == aim_before, "live 2D: aim does not follow the cursor")
+
+	# 台の上(手球から離れた場所)をクリックすると3Dに切り替わり、キュー操作モードに入る
+	var table_point: Vector2 = balls.get_global_transform_with_canvas() * (TableGeometry.PLAYFIELD_SIZE * Vector2(0.5, 0.25))
+	_click(table_point)
+	await _frames(2)
+	_check(view.is_3d, "live 2D: click on the table switches to 3D")
+	ui._end_mouse_aim()
+
+	# 台の外のクリックでは切り替わらない
+	view.set_3d(false)
+	await _frames(3)
+	_click(Vector2(4.0, 200.0))
+	await _frames(2)
+	_check(not view.is_3d, "live 2D: click outside the table stays 2D")
+
+	# ホイール(照準の微調整)も3Dに切り替える(照準は変えない)
+	aim_before = ui.aim_direction
+	_click(table_point, MOUSE_BUTTON_WHEEL_UP)
+	await _frames(2)
+	_check(view.is_3d and ui.aim_direction == aim_before, "live 2D: wheel switches to 3D without turning the aim")
+
+	# SHOOT(Enter)は3Dに切り替えてからゲージを動かす
+	view.set_3d(false)
+	await _frames(3)
+	ui._on_shoot_pressed()
+	await _frames(2)
+	_check(view.is_3d and ui._gauge.running, "live 2D: SHOOT switches to 3D and starts the gauge")
+	ui._cancel_charge()
+
+	# Shift の俯瞰中はマップ表示を隠す(3D)
+	await _frames(2)
+	_check(not view.map_suppressed, "3D: map shown normally")
+	var shift: InputEventKey = InputEventKey.new()
+	shift.keycode = KEY_SHIFT
+	shift.physical_keycode = KEY_SHIFT
+	shift.pressed = true
+	Input.parse_input_event(shift)
+	await _frames(3)
+	_check(view.map_suppressed, "3D: Shift overview hides the map")
+	var shift_up: InputEventKey = shift.duplicate()
+	shift_up.pressed = false
+	Input.parse_input_event(shift_up)
+	await _frames(3)
+	_check(not view.map_suppressed, "3D: releasing Shift shows the map again")
+
+	# 3Dでは狙う球(最小番号)の足元に輪が出て、球がうっすら光って明滅する。動いている間は出さない
+	var tv: TableView3D = main.get_node("View3D/SubViewport/TableView3D")
+	var phys: BilliardPhysicsWorld = main.get_node("PhysicsWorld")
+	var lowest: BallState = NineBallRules.get_lowest_target(phys.balls)
+	var li: int = tv._bound.find(lowest)
+	var glow_min: float = 1.0
+	var glow_max: float = 0.0
+	var others_dark: bool = true
+	for k in range(200):
+		await process_frame
+		for i in range(tv._ball_nodes.size()):
+			var g: float = (tv._ball_nodes[i].material_override as ShaderMaterial).get_shader_parameter("highlight")
+			if i == li:
+				glow_min = minf(glow_min, g)
+				glow_max = maxf(glow_max, g)
+			elif g != 0.0:
+				others_dark = false
+	_check(tv._target_ring.visible and lowest != null and lowest.ball_id == 1, "3D: ring on the lowest target")
+	_check(glow_max > 0.15 and glow_min < glow_max * 0.5 and others_dark, "3D: target glow blinks (%.2f-%.2f), others unlit" % [glow_min, glow_max])
+
+	# REFRAIN 中は2Dのキュー操作が残る: 打って履歴を作り、モードに入る
+	var data: ShotData = ShotData.new()
+	data.aim_direction = Vector2.RIGHT
+	data.power = 0.3
+	sc.fire(data)
+	await _frames(2)
+	_check(not tv._target_ring.visible, "3D: target ring hidden while balls move")
+	while _evaluated == 0:
+		await process_frame
+	await _frames(3)
+	ui._enter_refrain(1)
+	await _frames(3)
+	view.set_3d(false)
+	await _frames(3)
+	var locked_before: bool = ui.aim_locked
+	_click(table_point)
+	await _frames(2)
+	_check(not view.is_3d and ui.aim_locked != locked_before, "REFRAIN 2D: click toggles the aim lock and stays 2D")
+
+	print("problems=%d" % _problems)
+	quit()

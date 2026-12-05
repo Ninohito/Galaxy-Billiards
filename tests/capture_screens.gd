@@ -1,0 +1,95 @@
+extends SceneTree
+## 画面の見た目を確かめるためのキャプチャ(ウィンドウを開いて実行する。--headless では描画されない)。
+## 3D表示・2D表示・SETTINGS を開いた画面、ブレイク後に REFRAIN に入った画面(軌跡)を build/screen_*.png に保存する。
+## 実行: <Godot> --path . -s res://tests/capture_screens.gd(日本語: 末尾に -- ja。build/screen_ja_*.png に保存。設定は保存しない)
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+var _prefix: String = ""
+
+
+func _run() -> void:
+	GameSettings.ensure_loaded()
+	var saved_language: String = GameSettings.language
+	if "ja" in OS.get_cmdline_user_args():
+		GameSettings.language = "ja"
+		_prefix = "ja_"
+	else:
+		GameSettings.language = "en"
+	GameSettings.apply_engine()
+	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await _frames(90)
+	_save("3d")
+	var view_mode: ViewModeController = main.get_node("ViewModeController")
+	view_mode.set_3d(false)
+	await _frames(40)
+	_save("2d")
+	var settings: Node = main.get_node("GameUI/SettingsPanel")
+	settings.call("open")
+	await _frames(10)
+	_save("settings")
+	settings.call("close")
+	# ブレイクを打って REFRAIN に入り、そのショットの軌跡を表示する(2D と 3D)
+	var game: GameManager = main.get_node("GameManager")
+	var evaluated: Array[int] = [0]
+	game.shot_evaluated.connect(func(_f: Array[NineBallRules.FoulReason]) -> void: evaluated[0] += 1)
+	var brk: ShotData = ShotData.new()
+	brk.aim_direction = Vector2(1.0, 0.004).normalized()
+	brk.power = 2.0
+	brk.cue_kind = CueType.Kind.BREAK
+	(main.get_node("ShotController") as ShotController).fire(brk)
+	while evaluated[0] == 0:
+		await process_frame
+	await _frames(5)
+	var ui: UIController = main.get_node("GameUI")
+	ui._enter_refrain(1)
+	await _frames(20)
+	_save("trails_2d")
+	view_mode.set_3d(true)
+	await _frames(60)
+	_save("trails_3d")
+	# REFRAIN メニュー・APPLY の確認・ファウル表示(2D)
+	view_mode.set_3d(false)
+	ui._sync_refrain_panel()
+	(main.get_node("GameUI/RefrainPanel") as Node).call("open")
+	await _frames(20)
+	_save("refrain_menu")
+	(main.get_node("GameUI/RefrainPanel") as Node).call("close")
+	var dialog: Node = main.get_node("GameUI/RefrainApplyDialog")
+	dialog.call("set_message", tr("THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS.") + "\n"
+			+ tr("%d LATER SHOTS IN THE GAME ARE DISCARDED.") % 2)
+	dialog.call("open")
+	await _frames(10)
+	_save("apply_dialog")
+	dialog.call("close")
+	ui._foul_label.text = ui._foul_message([NineBallRules.FoulReason.NO_BALL_CONTACT, NineBallRules.FoulReason.SCRATCH])
+	ui._foul_panel.visible = true
+	await _frames(5)
+	_save("foul")
+	# REFRAIN メニュー(ADVICE)
+	ui._exit_refrain()
+	await _frames(5)
+	ui._sync_refrain_panel()
+	(main.get_node("GameUI/RefrainPanel") as Node).call("open")
+	await _frames(10)
+	_save("refrain_advice")
+	(main.get_node("GameUI/RefrainPanel") as Node).call("close")
+	GameSettings.language = saved_language
+	GameSettings.apply_engine()
+	quit()
+
+
+func _frames(count: int) -> void:
+	for i in range(count):
+		await process_frame
+
+
+func _save(name: String) -> void:
+	var image: Image = root.get_texture().get_image()
+	var path: String = ProjectSettings.globalize_path("res://build/screen_%s%s.png" % [_prefix, name])
+	image.save_png(path)
+	print("saved %s (%dx%d)" % [path, image.get_width(), image.get_height()])

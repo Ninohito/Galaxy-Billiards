@@ -11,6 +11,18 @@ const MIN_RADIUS_SCALE: float = 1.18
 const MAX_RADIUS_SCALE: float = 1.45
 const LINE_WIDTH: float = 1.0
 
+## 1周期の時刻 t でのリングの大きさ(半径の倍率)と不透明度の倍率。draw_pulse_ring と同じ動き(3D表示が使う)。
+## 消えている間は y = 0。
+static func pulse(t: float) -> Vector2:
+	var t_in_cycle: float = fposmod(t, PULSE_DURATION + PAUSE_DURATION)
+	if t_in_cycle >= PULSE_DURATION:
+		return Vector2(MIN_RADIUS_SCALE, 0.0)
+	var u: float = t_in_cycle / PULSE_DURATION
+	var radius: float = lerpf(MIN_RADIUS_SCALE, MAX_RADIUS_SCALE, 1.0 - pow(1.0 - u, 1.5))
+	var alpha: float = clampf(u / 0.18, 0.0, 1.0) * pow(1.0 - u, 1.4)
+	return Vector2(radius, alpha)
+
+
 var _target_ball: BallState = null
 var _drawn_ball_id: int = -1
 var _pulse_time: float = 0.0

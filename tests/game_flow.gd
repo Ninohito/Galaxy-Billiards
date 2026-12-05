@@ -33,7 +33,7 @@ func _run() -> void:
 	# 3) scratch: put the cue ball in front of the top-left corner pocket and shoot into it
 	gm.setup_balls()
 	cue = phys.get_ball(0)
-	cue.position = Vector2(30.0, 30.0)
+	cue.position = Vector2(30.0, 30.0) * TableGeometry.WORLD_SCALE
 	await _shoot(sc, gm, Vector2(-1, -1).normalized(), 0.6)
 	print("scratch fouls:", _fmt(_evaluated.back()), " cue respawned pocketed=", cue.is_pocketed, " pos=", cue.position)
 	print("can_shoot after scratch:", gm.can_shoot())
@@ -42,7 +42,7 @@ func _run() -> void:
 	gm.setup_balls()
 	cue = phys.get_ball(0)
 	var two: BallState = phys.get_ball(2)
-	cue.position = two.position + Vector2(-40.0, -30.0)
+	cue.position = two.position + Vector2(-40.0, -30.0) * TableGeometry.WORLD_SCALE
 	await _shoot(sc, gm, (two.position - cue.position).normalized(), 0.5)
 	print("wrong-first fouls:", _fmt(_evaluated.back()))
 	quit()

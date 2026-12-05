@@ -92,7 +92,7 @@ func _sync_from_state(delta: float = 0.0) -> void:
 
 func _draw() -> void:
 	var r: int = int(TableGeometry.BALL_RADIUS)
-	PixelDraw.fill_disc(self, Vector2i(1, 2), r, SHADOW_COLOR)
+	PixelDraw.fill_disc(self, Vector2i(TableGeometry.px(1.0), TableGeometry.px(2.0)), r, SHADOW_COLOR)
 
 	var edge: float = float(r) + 0.5
 	var inverse: Basis = _drawn_orientation.transposed()

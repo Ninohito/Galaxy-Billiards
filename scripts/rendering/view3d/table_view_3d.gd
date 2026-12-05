@@ -22,16 +22,16 @@ const DEFLECT_COLOR: Color = Color(0.85, 0.85, 1.0, 0.8)
 const GHOST_COLOR: Color = Color(1.0, 0.92, 0.3, 0.28)
 
 ## クッションとレール上面の高さ(px)。実際の卓ではクッションの先端はボール直径の約0.63倍。
-const CUSHION_HEIGHT: float = 7.6
-const RAIL_HEIGHT: float = 8.0
+const CUSHION_HEIGHT: float = 7.6 * TableGeometry.WORLD_SCALE
+const RAIL_HEIGHT: float = 8.0 * TableGeometry.WORLD_SCALE
 ## ポケットの奥(穴の底)の深さ(px)。
-const PIT_DEPTH: float = 14.0
+const PIT_DEPTH: float = 14.0 * TableGeometry.WORLD_SCALE
 ## キューの傾き(度)。ジャンプは扱わないので、構えの見た目だけ。
 const CUE_ELEVATION_DEG: float = 3.0
 ## カメラに近いキューの部分は、ディザで透かして消す(低い視点でキューが画面を覆わないように)。
 ## カメラからこの距離(px)より近いと見えず、FADE_END より遠いと完全に見える。
-const CUE_FADE_START: float = 18.0
-const CUE_FADE_END: float = 55.0
+const CUE_FADE_START: float = 18.0 * TableGeometry.WORLD_SCALE
+const CUE_FADE_END: float = 55.0 * TableGeometry.WORLD_SCALE
 ## 構えている間(SHOOT を押す前)のキューのワイヤーフレーム表示。
 ## ワイヤーフレームのキューの色(キューの種類ごと)。PLAY=水色、BREAK=金、JUMP=銀青。
 const CUE_WIRE_COLORS: Dictionary = {
@@ -42,15 +42,28 @@ const CUE_WIRE_COLORS: Dictionary = {
 ## ワイヤーフレームの縦の線の本数(周方向)。
 const CUE_WIRE_SIDES: int = 6
 ## 照準線の点線(px)。
-const DASH: float = 2.0
-const GAP: float = 3.0
+const DASH: float = 2.0 * TableGeometry.WORLD_SCALE
+const GAP: float = 3.0 * TableGeometry.WORLD_SCALE
 ## 的球の進路・手球のそれ方の表示の長さ(px)。2Dの AimingGuide と同じ。
-const PATH_LENGTH: float = 26.0
+const PATH_LENGTH: float = 26.0 * TableGeometry.WORLD_SCALE
 ## 手球を動かせる状態の表示(2Dの CueBallInHandIndicator と同じ色・動き)。
 const IN_HAND_COLOR: Color = CueBallInHandIndicator.RING_COLOR
 ## 手球を動かしている間、カメラの中心を持ち上げた位置から手球へ寄せる割合(0 = 動かない、1 = 完全に追従)。
 ## カーソルの下の点はカメラと一緒に動くので、1未満にして少しだけ追従させる(寄った分だけ落ち着く)。
 const PLACING_FOLLOW: float = 0.3
+## 狙う球(最小番号の的球)の表示: 足元の細い輪(うっすら明滅)と、2Dの TargetIndicator と同じ広がる波紋、
+## 球自体のかすかな光(シェーダーの highlight)。ボールが動いている間は出さない。
+const TARGET_RING_COLOR: Color = Color(1.0, 1.0, 1.0, 1.0)
+## 足元の輪の大きさ(半径の倍率)と、不透明度の最小・最大(明滅)。
+const TARGET_RING_SCALE: float = 1.18
+const TARGET_RING_ALPHA_MIN: float = 0.25
+const TARGET_RING_ALPHA_MAX: float = 0.7
+## 波紋の不透明度(2Dの TargetIndicator.TARGET_COLOR と同じ)。
+const TARGET_RIPPLE_ALPHA: float = 0.8
+## 球の光の強さの最大(明滅の山)。
+const TARGET_GLOW_MAX: float = 0.3
+## 明滅の周期(秒)。2Dの波紋の周期(広がる時間 + 休み)と同じにして、波紋の出始めで明るくなるようにする。
+const TARGET_BLINK_PERIOD: float = TargetIndicator.PULSE_DURATION + TargetIndicator.PAUSE_DURATION
 
 const BALL_SHADER: Shader = preload("res://shaders/ball_3d.gdshader")
 const SHADOW_SHADER: Shader = preload("res://shaders/blob_shadow.gdshader")
@@ -98,6 +111,13 @@ var _in_hand_ring: MeshInstance3D = null
 var _in_hand_ring_material: StandardMaterial3D = null
 var _in_hand_ripple: MeshInstance3D = null
 var _in_hand_ripple_material: StandardMaterial3D = null
+# 狙う球の表示
+var _target_ring: MeshInstance3D = null
+var _target_ring_material: StandardMaterial3D = null
+var _target_ripple: MeshInstance3D = null
+var _target_ripple_material: StandardMaterial3D = null
+var _target_time: float = 0.0
+var _target_id: int = -1
 
 @onready var _physics: BilliardPhysicsWorld = $"../../../PhysicsWorld"
 @onready var _refrain: RefrainManager = $"../../../RefrainManager"
@@ -109,6 +129,7 @@ func _ready() -> void:
 	_build_cue()
 	_build_guides()
 	_build_in_hand_marks()
+	_build_target_marks()
 	_build_trails()
 	_camera = CameraRig3D.new()
 	add_child(_camera)
@@ -332,6 +353,7 @@ func _process(delta: float) -> void:
 	_update_cue()
 	_update_guides(cue)
 	_update_in_hand_marks(cue, moving, delta)
+	_update_target_marks(moving, delta)
 
 
 # --- REFRAIN の前回の軌跡 ---------------------------------------------------
@@ -353,7 +375,7 @@ func _rebuild_trails() -> void:
 	var trails: Dictionary = _refrain.shown_trails()
 	if trails.is_empty():
 		return
-	const HEIGHT: float = 0.25
+	const HEIGHT: float = 0.25 * TableGeometry.WORLD_SCALE
 	var r: float = TableGeometry.BALL_RADIUS
 	_trail_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	for id in trails.keys():
@@ -362,18 +384,19 @@ func _rebuild_trails() -> void:
 		if points.size() < 2:
 			continue
 		var base: Color = RefrainTrailRenderer.trail_color(id)
-		var line: Color = Color(base, RefrainTrailRenderer.TRAIL_ALPHA)
+		var line: Color = Color(base, RefrainTrailRenderer.trail_alpha(id, false))
 		for i in range(points.size() - 1):
 			_trail_mesh.surface_set_color(line)
 			_trail_mesh.surface_add_vertex(View3DMapping.to_3d(points[i], HEIGHT))
 			_trail_mesh.surface_set_color(line)
 			_trail_mesh.surface_add_vertex(View3DMapping.to_3d(points[i + 1], HEIGHT))
 		var end: Vector2 = points[points.size() - 1]
-		var rest: Color = Color(base, RefrainTrailRenderer.REST_ALPHA)
+		var rest: Color = Color(base, RefrainTrailRenderer.trail_alpha(id, true))
 		var segs: Array[PackedVector2Array] = []
 		if trail["pocketed"]:
-			segs.append(PackedVector2Array([end + Vector2(-2, -2), end + Vector2(2, 2)]))
-			segs.append(PackedVector2Array([end + Vector2(-2, 2), end + Vector2(2, -2)]))
+			var x: float = 2.0 * TableGeometry.WORLD_SCALE
+			segs.append(PackedVector2Array([end + Vector2(-x, -x), end + Vector2(x, x)]))
+			segs.append(PackedVector2Array([end + Vector2(-x, x), end + Vector2(x, -x)]))
 		else:
 			const SIDES: int = 24
 			for k in range(SIDES):
@@ -393,8 +416,8 @@ func _rebuild_trails() -> void:
 func _build_in_hand_marks() -> void:
 	var r: float = TableGeometry.BALL_RADIUS
 	var torus: TorusMesh = TorusMesh.new()
-	torus.inner_radius = r - 0.5
-	torus.outer_radius = r + 0.5
+	torus.inner_radius = r - 0.5 * TableGeometry.WORLD_SCALE
+	torus.outer_radius = r + 0.5 * TableGeometry.WORLD_SCALE
 	torus.rings = 32
 	torus.ring_segments = 6
 	_in_hand_ring_material = _material(IN_HAND_COLOR, true)
@@ -414,7 +437,7 @@ func _update_in_hand_marks(cue: BallState, moving: bool, delta: float) -> void:
 	if not show:
 		_in_hand_time = 0.0
 		return
-	var at: Vector3 = View3DMapping.to_3d(cue.position, 0.35)
+	var at: Vector3 = View3DMapping.to_3d(cue.position, 0.35 * TableGeometry.WORLD_SCALE)
 	var ring_scale: float = CueBallInHandIndicator.RING_RADIUS_SCALE
 	_in_hand_ring.transform = Transform3D(Basis.from_scale(Vector3(ring_scale, 1.0, ring_scale)), at)
 	_in_hand_ring_material.albedo_color.a = IN_HAND_COLOR.a * (
@@ -426,6 +449,55 @@ func _update_in_hand_marks(cue: BallState, moving: bool, delta: float) -> void:
 	var pulse: Vector2 = CueBallInHandIndicator.pulse(_in_hand_time)
 	_in_hand_ripple.transform = Transform3D(Basis.from_scale(Vector3(pulse.x, 1.0, pulse.x)), at)
 	_in_hand_ripple_material.albedo_color.a = IN_HAND_COLOR.a * pulse.y
+
+
+# --- 狙う球(最小番号の的球)の表示 ----------------------------------------------
+
+func _build_target_marks() -> void:
+	var r: float = TableGeometry.BALL_RADIUS
+	var torus: TorusMesh = TorusMesh.new()
+	torus.inner_radius = r - 0.5 * TableGeometry.WORLD_SCALE
+	torus.outer_radius = r + 0.5 * TableGeometry.WORLD_SCALE
+	torus.rings = 32
+	torus.ring_segments = 6
+	_target_ring_material = _material(TARGET_RING_COLOR, true)
+	_target_ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_target_ring = _add_mesh(torus, _target_ring_material, Transform3D.IDENTITY)
+	_target_ring.visible = false
+	_target_ripple_material = _material(TARGET_RING_COLOR, true)
+	_target_ripple_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_target_ripple = _add_mesh(torus, _target_ripple_material, Transform3D.IDENTITY)
+	_target_ripple.visible = false
+
+
+## 狙う球は NineBallRules.get_lowest_target で決める(2Dの TargetIndicator と同じ。読むだけ)。
+func _update_target_marks(moving: bool, delta: float) -> void:
+	var target: BallState = null if moving else NineBallRules.get_lowest_target(_physics.balls)
+	var index: int = _bound.find(target) if target != null else -1
+	var show: bool = index >= 0 and _ball_nodes[index].visible
+	_target_ring.visible = show
+	_target_ripple.visible = show
+	var glow_index: int = index if show else -1
+	if not show or target.ball_id != _target_id:
+		_target_time = 0.0
+	else:
+		_target_time += delta
+	_target_id = target.ball_id if show else -1
+	var glow: float = 0.0
+	if show:
+		# 明滅の山は周期の頭(波紋の出始め)。cos で滑らかに
+		var k: float = 0.5 + 0.5 * cos(_target_time * TAU / TARGET_BLINK_PERIOD)
+		glow = TARGET_GLOW_MAX * k
+		var at: Vector3 = View3DMapping.to_3d(target.position, 0.35 * TableGeometry.WORLD_SCALE)
+		_target_ring.transform = Transform3D(Basis.from_scale(Vector3(TARGET_RING_SCALE, 1.0, TARGET_RING_SCALE)), at)
+		_target_ring_material.albedo_color.a = lerpf(TARGET_RING_ALPHA_MIN, TARGET_RING_ALPHA_MAX, k)
+		var pulse: Vector2 = TargetIndicator.pulse(_target_time)
+		_target_ripple.visible = pulse.y > 0.01
+		_target_ripple.transform = Transform3D(Basis.from_scale(Vector3(pulse.x, 1.0, pulse.x)), at)
+		_target_ripple_material.albedo_color.a = TARGET_RIPPLE_ALPHA * pulse.y
+	for i in range(_ball_nodes.size()):
+		var material: ShaderMaterial = _ball_nodes[i].material_override as ShaderMaterial
+		material.set_shader_parameter("highlight", glow if i == glow_index else 0.0)
 
 
 # --- ボール ---------------------------------------------------------------
@@ -451,7 +523,7 @@ func _sync_balls(delta: float = 0.0) -> void:
 		ball.transform = Transform3D(
 				View3DMapping.orientation_to_3d(drop["orientation"]),
 				View3DMapping.to_3d(pos, lerpf(r, -PIT_DEPTH + r * 0.5, sink)))
-		shadow.position = View3DMapping.to_3d(pos + Vector2(1.0, 2.0), 0.05)
+		shadow.position = View3DMapping.to_3d(pos + Vector2(1.0, 2.0) * TableGeometry.WORLD_SCALE, 0.05 * TableGeometry.WORLD_SCALE)
 	_update_ball_fade()
 
 
@@ -589,7 +661,7 @@ func _build_cue_meshes() -> void:
 		# CylinderMesh は +Y が top。X軸まわりに+90°回すと +Y が +Z(キューの後ろ側)を向く
 		mesh.bottom_radius = _cue_half_width(t0)
 		mesh.top_radius = _cue_half_width(t1)
-		mesh.height = maxf((t1 - t0) * length, 0.1)
+		mesh.height = maxf((t1 - t0) * length, 0.1 * TableGeometry.WORLD_SCALE)
 		mesh.radial_segments = 10
 		mesh.rings = 1
 		var material: StandardMaterial3D = _material(c[part[2]])
@@ -680,7 +752,7 @@ func _update_guides(cue: BallState) -> void:
 		return
 	var prediction: ShotPrediction = ShotPrediction.compute(
 			cue.position, _aim_direction, _physics.balls, TableGeometry.PLAYFIELD_SIZE)
-	var start: Vector2 = cue.position + _aim_direction * (cue.radius + 1.0)
+	var start: Vector2 = cue.position + _aim_direction * (cue.radius + 1.0 * TableGeometry.WORLD_SCALE)
 	var segments: Array = []
 	if (prediction.end_position - start).dot(_aim_direction) > 0.0:
 		segments.append([start, prediction.end_position, LINE_COLOR])
@@ -709,9 +781,9 @@ func _add_dashes(from: Vector2, to: Vector2, color: Color) -> void:
 	while d < length:
 		var e: float = minf(d + DASH, length)
 		_guide_mesh.surface_set_color(color)
-		_guide_mesh.surface_add_vertex(View3DMapping.to_3d(from + dir * d, 0.3))
+		_guide_mesh.surface_add_vertex(View3DMapping.to_3d(from + dir * d, 0.3 * TableGeometry.WORLD_SCALE))
 		_guide_mesh.surface_set_color(color)
-		_guide_mesh.surface_add_vertex(View3DMapping.to_3d(from + dir * e, 0.3))
+		_guide_mesh.surface_add_vertex(View3DMapping.to_3d(from + dir * e, 0.3 * TableGeometry.WORLD_SCALE))
 		d += DASH + GAP
 
 
@@ -767,10 +839,10 @@ func _build_table() -> void:
 	# レールの外側面(台の縁)
 	var side_h: float = RAIL_HEIGHT + PIT_DEPTH
 	var side_y: float = RAIL_HEIGHT - side_h * 0.5
-	_box(Vector3(w + rw * 2.0, side_h, 1.0), Vector3(w * 0.5, side_y, -rw), 0.0, RAIL_SIDE_COLOR)
-	_box(Vector3(w + rw * 2.0, side_h, 1.0), Vector3(w * 0.5, side_y, h + rw), 0.0, RAIL_SIDE_COLOR)
-	_box(Vector3(1.0, side_h, h + rw * 2.0), Vector3(-rw, side_y, h * 0.5), 0.0, RAIL_SIDE_COLOR)
-	_box(Vector3(1.0, side_h, h + rw * 2.0), Vector3(w + rw, side_y, h * 0.5), 0.0, RAIL_SIDE_COLOR)
+	_box(Vector3(w + rw * 2.0, side_h, 1.0 * TableGeometry.WORLD_SCALE), Vector3(w * 0.5, side_y, -rw), 0.0, RAIL_SIDE_COLOR)
+	_box(Vector3(w + rw * 2.0, side_h, 1.0 * TableGeometry.WORLD_SCALE), Vector3(w * 0.5, side_y, h + rw), 0.0, RAIL_SIDE_COLOR)
+	_box(Vector3(1.0 * TableGeometry.WORLD_SCALE, side_h, h + rw * 2.0), Vector3(-rw, side_y, h * 0.5), 0.0, RAIL_SIDE_COLOR)
+	_box(Vector3(1.0 * TableGeometry.WORLD_SCALE, side_h, h + rw * 2.0), Vector3(w + rw, side_y, h * 0.5), 0.0, RAIL_SIDE_COLOR)
 
 	# クッションとツノ: 物理と同じカプセルを、壁(箱+両端の円柱)として立てる
 	for capsule in RailGeometry.build_capsules():
@@ -779,18 +851,18 @@ func _build_table() -> void:
 	# ダイヤモンド(2Dと同じ位置)
 	for k in [1, 2, 3, 5, 6, 7]:
 		var x: float = w * float(k) / 8.0
-		_box(Vector3(2.0, 0.2, 2.0), Vector3(x, RAIL_HEIGHT + 0.1, -rw * 0.5), 0.0, DIAMOND_COLOR, true)
-		_box(Vector3(2.0, 0.2, 2.0), Vector3(x, RAIL_HEIGHT + 0.1, h + rw * 0.5), 0.0, DIAMOND_COLOR, true)
+		_box(Vector3(2.0, 0.2, 2.0) * TableGeometry.WORLD_SCALE, Vector3(x, RAIL_HEIGHT + 0.1 * TableGeometry.WORLD_SCALE, -rw * 0.5), 0.0, DIAMOND_COLOR, true)
+		_box(Vector3(2.0, 0.2, 2.0) * TableGeometry.WORLD_SCALE, Vector3(x, RAIL_HEIGHT + 0.1 * TableGeometry.WORLD_SCALE, h + rw * 0.5), 0.0, DIAMOND_COLOR, true)
 	for k in [1, 2, 3]:
 		var z: float = h * float(k) / 4.0
-		_box(Vector3(2.0, 0.2, 2.0), Vector3(-rw * 0.5, RAIL_HEIGHT + 0.1, z), 0.0, DIAMOND_COLOR, true)
-		_box(Vector3(2.0, 0.2, 2.0), Vector3(w + rw * 0.5, RAIL_HEIGHT + 0.1, z), 0.0, DIAMOND_COLOR, true)
+		_box(Vector3(2.0, 0.2, 2.0) * TableGeometry.WORLD_SCALE, Vector3(-rw * 0.5, RAIL_HEIGHT + 0.1 * TableGeometry.WORLD_SCALE, z), 0.0, DIAMOND_COLOR, true)
+		_box(Vector3(2.0, 0.2, 2.0) * TableGeometry.WORLD_SCALE, Vector3(w + rw * 0.5, RAIL_HEIGHT + 0.1 * TableGeometry.WORLD_SCALE, z), 0.0, DIAMOND_COLOR, true)
 
 
 func _build_spots() -> void:
 	for spot in [TableGeometry.get_head_spot(), TableGeometry.get_foot_spot()]:
 		var p: Vector2 = spot
-		_box(Vector3(2.0, 0.1, 2.0), View3DMapping.to_3d(p, 0.05), 0.0, MARK_COLOR, true)
+		_box(Vector3(2.0, 0.1, 2.0) * TableGeometry.WORLD_SCALE, View3DMapping.to_3d(p, 0.05 * TableGeometry.WORLD_SCALE), 0.0, MARK_COLOR, true)
 
 
 func _cushion(capsule: RailCapsule) -> void:
