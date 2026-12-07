@@ -98,6 +98,9 @@ const CUE_ELEVATION_SENSITIVITY: float = 0.15
 const CUE_ELEVATION_PAN_SENSITIVITY: float = 0.75
 ## キューの角度の図(CueElevationView)の置き場所(POWER モジュールの上。3D画面の中央の手球にかからない)。
 const ELEVATION_VIEW_RECT: Rect2 = Rect2(758.0, 316.0, 190.0, 84.0)
+## 角度の矢印ボタン1回・W/S キー1回(押しっぱなしで連続)で変える角度(度)。Alt で W/S は1/4。
+const ELEVATION_BUTTON_STEP_DEG: float = 5.0
+const ELEVATION_KEY_STEP_DEG: float = 1.0
 ## 支点(ブリッジ)の位置: キュー先端からキュー全長のこの割合だけ手前。0.5 = キューの中央。
 const PIVOT_POSITION_RATIO: float = 0.5
 ## キューを持ち替えるアニメーション: 全体の時間(秒)と、引いて戻す距離(px)。半分の時点で見た目が新しいキューになる。
@@ -128,6 +131,7 @@ var _elevations: Dictionary = {
 	CueType.Kind.JUMP: CueType.default_elevation(CueType.Kind.JUMP),
 }
 var _elevation_view: CueElevationView = null
+var _elevation_buttons: Array[Button] = []
 ## キュー持ち替えアニメーションの経過時間(負なら動いていない)と、表示中のキュー。
 ## 次のショットがブレイク(ラックを組んでから最初のショット)か。
 var _is_break_shot: bool = false
@@ -302,6 +306,10 @@ func _process(delta: float) -> void:
 	_spin_control.input_enabled = not _stroke.is_active()
 	for button in _spin_buttons:
 		button.disabled = _stroke.is_active()
+	var can_adjust: bool = _can_adjust_elevation()
+	_elevation_view.set_available(can_adjust)
+	for button in _elevation_buttons:
+		button.disabled = not can_adjust
 	_shoot_button.disabled = not can_shoot
 	_cue_button.disabled = not _can_change_cue()
 	_shoot_button.text = "STOP" if _gauge.running else "SHOOT"
@@ -459,6 +467,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _view_mode.is_3d and (key.keycode == KEY_UP or key.keycode == KEY_DOWN):
 			_view3d.adjust_camera_pitch(1 if key.keycode == KEY_UP else -1)  # 押しっぱなしで連続
 			return
+		if (key.keycode == KEY_W or key.keycode == KEY_S) and not key.ctrl_pressed and not key.meta_pressed:
+			# W / S: キューを立てる・寝かせる(押しっぱなしで連続。ブラウザでも使える操作として追加)
+			var key_step: float = ELEVATION_KEY_STEP_DEG * (FINE_FACTOR if key.alt_pressed else 1.0)
+			_step_elevation(key_step if key.keycode == KEY_W else -key_step)
+			return
 		if key.echo:
 			return
 		if _holding_cue and key.keycode == KEY_ESCAPE:
@@ -599,10 +612,32 @@ func _elevate_cue(delta: float) -> void:
 
 func _build_elevation_view() -> void:
 	_elevation_view = CueElevationView.new()
-	_elevation_view.add_theme_stylebox_override("panel", ($Layout/SpinBlock as Panel).get_theme_stylebox("panel"))
 	_elevation_view.position = ELEVATION_VIEW_RECT.position
 	_elevation_view.size = ELEVATION_VIEW_RECT.size
 	$Layout.add_child(_elevation_view)
+	_elevation_view.set_frame_style(($Layout/SpinBlock as Panel).get_theme_stylebox("panel"))
+	# 矢印ボタンは SPIN の矢印と同じ見た目(複製して向きと処理を変える)
+	var template: Button = $Layout/SpinBlock/SpinYInc
+	var down: Button = template.duplicate(0) as Button
+	var up: Button = template.duplicate(0) as Button
+	down.icon = PixelIcons.arrow(Vector2i.DOWN)
+	up.icon = PixelIcons.arrow(Vector2i.UP)
+	down.pressed.connect(func() -> void: _step_elevation(-ELEVATION_BUTTON_STEP_DEG))
+	up.pressed.connect(func() -> void: _step_elevation(ELEVATION_BUTTON_STEP_DEG))
+	_elevation_buttons = [down, up]
+	_elevation_view.set_buttons(down, up)
+
+
+## キューの角度を変えられるか(矢印ボタン・W/S キー)。キュー操作モードでなくてもよい(SPIN の矢印と同じ)。
+func _can_adjust_elevation() -> bool:
+	return can_elevate_cue() and not _stroke.is_active() and not _gauge.running and _game.can_shoot()
+
+
+## 矢印ボタン・W/S キーでキューの角度を step 度だけ変える。
+func _step_elevation(step: float) -> void:
+	if not _can_adjust_elevation():
+		return
+	_elevations[cue_kind] = clampf(cue_elevation() + step, 0.0, CueType.max_elevation(cue_kind))
 
 
 ## 支点まわりに angle 回した後の、キューの線と手球の中心の左右のずれ(px、右が+)。

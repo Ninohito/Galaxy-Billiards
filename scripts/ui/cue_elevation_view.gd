@@ -1,7 +1,10 @@
 class_name CueElevationView
-extends Panel
-## キューの角度(立て具合)を横から見た図で示す(ユーザー指示: キューを立てると図が出現する)。表示だけ。
-## 台の線・手球・キューと、水平からの角度の弧・数値を描く。角度が 0(水平)のときはフェードで消える。
+extends Control
+## キューの角度(立て具合)を横から見た図で示す(ユーザー指示: キューを立てると図が出現する)。
+## 台の線・手球・キューと、水平からの角度の弧・数値を描く。角度が 0(水平)のときは図がフェードで消え、
+## 角度を変える矢印ボタンと「ANGLE」だけの小さな枠に縮む(立てられるキューで、角度を変えられるときだけ。set_available)。
+## 矢印ボタン(ユーザー指示: ブラウザではトラックパッドの2本指で角度を変えられないため)は UIController が作って渡す
+## (set_buttons)。押したときの処理も UIController。
 ## キューは種類ごとの色・太さ(CueRenderer.colors_for / CueType.thickness_scale)で描き、先端は撞点(縦)に当てる。
 ## 撞点は手球の上の印で示し、手球の中心を通るキューの向きの点線と比べて上下がわかる(横から見るので縦だけ。横は SPIN モジュール)。撞点はキューに垂直な面の中で取る(3Dと同じ)。
 ## 置き場所と見た目(モジュールと同じ枠)は UIController が決める。
@@ -28,12 +31,19 @@ const FADE_RATE: float = 6.0
 const SHOW_MIN_DEG: float = 0.5
 ## 図の領域(パネルの中の左端からの位置と幅)。左は見出しと数値。
 const DIAGRAM_LEFT: float = 64.0
+## 矢印ボタンの位置(下げる・上げる。大きさ 20px)と、縮んだときの枠(下の端に沿う)。
+const DOWN_BUTTON_POS: Vector2 = Vector2(8.0, 58.0)
+const UP_BUTTON_POS: Vector2 = Vector2(32.0, 58.0)
+const TAB_RECT: Rect2 = Rect2(0.0, 52.0, 122.0, 32.0)
 
 var _elevation: float = 0.0
 var _kind: CueType.Kind = CueType.Kind.PLAY
 var _colors: Dictionary = CueRenderer.colors_for(CueType.Kind.PLAY)
 var _tip_y: float = 0.0
 var _shown: float = 0.0
+var _available: bool = false
+var _frame: Panel
+var _tab_title: Label
 var _title: Label
 var _value: Label
 var _diagram: Control
@@ -41,6 +51,11 @@ var _diagram: Control
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame = Panel.new()
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_frame)
+	_tab_title = _make_label(Rect2(58.0, 57.0, 60.0, 21.0), "ANGLE", TEXT_COLOR)
+	_tab_title.theme_type_variation = &"HeadingLabel"
 	_title = _make_label(Rect2(8.0, 3.0, 60.0, 21.0), "ANGLE", TEXT_COLOR)
 	_title.theme_type_variation = &"HeadingLabel"
 	_value = _make_label(Rect2(8.0, 28.0, 60.0, 21.0), "", TEXT_COLOR)
@@ -52,8 +67,7 @@ func _ready() -> void:
 	_diagram.size = Vector2(size.x - DIAGRAM_LEFT - 4.0, size.y - 8.0)
 	_diagram.draw.connect(_draw_diagram)
 	add_child(_diagram)
-	modulate.a = 0.0
-	visible = false
+	_apply_fade()
 
 
 func _make_label(rect: Rect2, text: String, color: Color) -> Label:
@@ -67,7 +81,28 @@ func _make_label(rect: Rect2, text: String, color: Color) -> Label:
 	return label
 
 
-## キューの角度(度)。0 なら消える。
+## 枠の見た目(モジュールと同じ)。
+func set_frame_style(style: StyleBox) -> void:
+	_frame.add_theme_stylebox_override("panel", style)
+
+
+## 角度を変える矢印ボタン(下げる・上げる)を置く。
+func set_buttons(down: Button, up: Button) -> void:
+	for pair in [[down, DOWN_BUTTON_POS], [up, UP_BUTTON_POS]]:
+		var button: Button = pair[0]
+		if button.get_parent() != null:
+			button.get_parent().remove_child(button)
+		add_child(button)
+		button.position = pair[1]
+		button.size = Vector2(20.0, 20.0)
+
+
+## 角度を変えられるか(立てられるキューで、打てる状態)。false で水平なら全部隠す。
+func set_available(value: bool) -> void:
+	_available = value
+
+
+## キューの角度(度)。0 なら図は消える。
 func set_elevation(degrees: float) -> void:
 	if is_equal_approx(degrees, _elevation):
 		return
@@ -87,8 +122,14 @@ func set_cue(kind: CueType.Kind, tip_y: float) -> void:
 	_diagram.queue_redraw()
 
 
+## 図(角度が付いているとき)が出ているか。
 func is_shown() -> bool:
 	return visible and _elevation >= SHOW_MIN_DEG
+
+
+## 矢印ボタンの枠(縮んだ枠を含む)が出ているか。
+func is_controls_shown() -> bool:
+	return visible and (_available or _elevation >= SHOW_MIN_DEG)
 
 
 ## 手球の中心から見た撞点(図の座標、y は下向き)。キューに垂直な面の中で、上へ 撞点Y × 半径 × MAX_TIP_OFFSET_RATIO。
@@ -103,8 +144,26 @@ func tip_contact_offset() -> Vector2:
 func _process(delta: float) -> void:
 	var goal: float = 1.0 if _elevation >= SHOW_MIN_DEG else 0.0
 	_shown = move_toward(_shown, goal, FADE_RATE * delta)
-	modulate.a = _shown
-	visible = _shown > 0.0
+	_apply_fade()
+
+
+## 図の出方(0〜1)に合わせて、枠を縮んだ枠から全体へ広げ、図・見出し・数値をフェードさせる。
+func _apply_fade() -> void:
+	visible = _available or _shown > 0.0
+	var rect: Rect2 = Rect2(TAB_RECT.position.lerp(Vector2.ZERO, _shown),
+			TAB_RECT.size.lerp(size, _shown))
+	_frame.position = rect.position.round()
+	_frame.size = rect.size.round()
+	for node in [_title, _value, _diagram]:
+		(node as CanvasItem).modulate.a = _shown
+		(node as CanvasItem).visible = _shown > 0.0
+	_tab_title.modulate.a = 1.0 - _shown
+	_tab_title.visible = _shown < 1.0
+	# 打てないとき(角度が付いていて図だけ出ている間)は矢印も消す
+	for child in get_children():
+		var button: Button = child as Button
+		if button != null:
+			button.visible = _available
 
 
 ## 横から見た図: 右に手球、左上からキューが撞点へ向かう(手元が上がるほど立つ)。

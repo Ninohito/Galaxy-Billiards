@@ -120,6 +120,21 @@ func _ui_checks() -> void:
 	gm.ball_in_hand = false
 	ui.set_cue_kind(CueType.Kind.PLAY)
 	await _swap_done(ui)
+	# 矢印ボタンと W/S(ブラウザ向けの操作): 水平でも縮んだ枠に矢印が出て、押すと立つ。キュー操作モードでなくてよい
+	await _frames(30)
+	var view0: CueElevationView = ui._elevation_view
+	_check(view0.is_controls_shown() and not view0.is_shown() and ui._elevation_buttons[1].visible,
+			"level PLAY cue: the small ANGLE tab with arrows is shown, the diagram is not")
+	ui._elevation_buttons[1].pressed.emit()
+	_check(is_equal_approx(ui.cue_elevation(), UIController.ELEVATION_BUTTON_STEP_DEG), "the up arrow raises the cue")
+	ui._unhandled_input(_key(KEY_W))
+	ui._unhandled_input(_key(KEY_W, true))
+	_check(is_equal_approx(ui.cue_elevation(), UIController.ELEVATION_BUTTON_STEP_DEG + 2.0 * UIController.ELEVATION_KEY_STEP_DEG),
+			"W raises the cue (and repeats while held)")
+	ui._unhandled_input(_key(KEY_S))
+	ui._elevation_buttons[0].pressed.emit()
+	ui._elevation_buttons[0].pressed.emit()
+	_check(ui.cue_elevation() == 0.0, "S and the down arrow lower the cue (not below level)")
 	# ヘッドレスではマウスを固定できず、次のフレームでキュー操作モードが解ける。同じフレームの中で操作する
 	ui._toggle_mouse_aim()
 	_check(ui.mouse_aiming, "entered cue mode")
@@ -155,7 +170,8 @@ func _ui_checks() -> void:
 	ui._input_3d(_middle_drag(Vector2(0.0, 50.0)))
 	_check(ui.cue_elevation() == 0.0 and not is_equal_approx(ui.spin_y, spin_before), "BREAK: middle drag still moves the tip height")
 	await _frames(60)
-	_check(not ui._elevation_view.is_shown(), "the angle diagram hides when the cue is level")
+	_check(not ui._elevation_view.is_shown() and not ui._elevation_view.is_controls_shown(),
+			"BREAK: no angle diagram and no arrows (cannot be raised)")
 	ui._end_mouse_aim()
 	ui.set_cue_kind(CueType.Kind.PLAY)
 	await _swap_done(ui)
@@ -196,4 +212,12 @@ func _middle_drag(rel: Vector2) -> InputEventMouseMotion:
 	e.button_mask = MOUSE_BUTTON_MASK_MIDDLE
 	e.relative = rel
 	e.screen_relative = rel
+	return e
+
+
+func _key(code: Key, echo: bool = false) -> InputEventKey:
+	var e: InputEventKey = InputEventKey.new()
+	e.keycode = code
+	e.pressed = true
+	e.echo = echo
 	return e

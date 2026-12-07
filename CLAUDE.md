@@ -100,13 +100,14 @@
 
 ## キューの角度とマッセ(ユーザー指示。段階②)
 - キューの角度 `ShotData.cue_elevation`(度、0 = 水平)。上限 `CueType.MAX_ELEVATION_DEG`(PLAY 80° / JUMP 70° / BREAK 0 = 立てられない、暫定)。角度はキューごとに `UIController._elevations` が持つ(持ち替えても各キューの角度は残る。保存はしない)。REFRAIN の本番の UI の状態にも入る。
-- 操作: キュー操作モードの中ボタンの上下ドラッグ(トラックパッド2本指の上下)= キューの角度(上へで立てる。`CUE_ELEVATION_SENSITIVITY` 0.15°/px)。左右は従来どおり支点まわりの回転。BREAK は立てられないので、上下は従来どおり支点まわりの回転(撞点Y)。AIM の案内は「CUE  DRAG:SPIN  MID:TURN/ANGLE」。2本指の向きは実機未確認。
+- 角度の矢印ボタンと W / S キー(ユーザー指示: ブラウザではトラックパッドの2本指がホイールとして届き、キュー操作モードでは照準の微調整になって角度を変えられなかったため): ANGLE の図の左下の ▼▲ で5°ずつ、W(立てる)/ S(寝かせる)で1°ずつ(押しっぱなしで連続、Alt で1/4)。キュー操作モードでなくても使える(SPIN の矢印と同じ。ゲージ・ストローク中・ボールが動いている間は不可。`UIController._step_elevation` / `_can_adjust_elevation`)。水平のときは図が消え、矢印と ANGLE だけの小さな枠になる(立てられるキューで、打てるときだけ。BREAK では出ない。`CueElevationView.set_available`)。ブラウザで W と ▲ が効くことを確認済み。
+- 操作: キュー操作モードの中ボタンの上下ドラッグ(トラックパッド2本指の上下。ブラウザでは2本指は効かない)= キューの角度(上へで立てる。`CUE_ELEVATION_SENSITIVITY` 0.15°/px)。左右は従来どおり支点まわりの回転。BREAK は立てられないので、上下は従来どおり支点まわりの回転(撞点Y)。AIM の案内は「CUE  DRAG:SPIN  MID:TURN/ANGLE」。2本指の向きは実機未確認。
 - 物理(`ShotController.shot_state`): キューの力積を3次元で考える。台に沿う速度 = 初速 × cosθ(下向きの分は台が受ける。ジャンプは段階③)。縦のずれの回転(押し・引き)は θ によらない。横のずれは、鉛直軸まわり(横回転 × cosθ)と、進む向きの軸まわり(× sinθ。`BallState.spin` の横向きの成分)になる。
   - 進む向きの軸まわりの回転で接点が横へこすれ、既存の滑り摩擦(`FrictionModel`)で撞いた側へ曲がる(マッセ。右を撞けば右へ)。転がりになると真っすぐ進む。PLAY 60%・横いっぱいで、30°で約64px、60°で約92px 曲がる(縮尺1.0、クッションに届く前)。
   - θ = 0 なら従来の `spin_for` / `side_spin_for` と同じ。照準線には反映しない。
 - 表示: 角度の図 `scripts/ui/cue_elevation_view.gd`(横から見た台・手球・キューと角度。POWER モジュールの上、`ELEVATION_VIEW_RECT`。0° のときはフェードで消える)。キューは種類ごとの色・太さ(`CueRenderer.colors_for`、握りが見えるよう実物より短く)で描き、先端を撞点(縦)に当てる。撞点はオレンジの点、手球の中心を通るキューの向きの点線と比べて上下がわかる(ユーザー指示。横は SPIN モジュール)。3Dのキューは角度どおり立てて描き(見た目の最低 `CUE_ELEVATION_DEG` 3°)、撞点はキューに垂直な面の中で取る。2Dのキューは上から見た長さ(cosθ 倍)。
   - カメラ(`CameraRig3D.cue_elevation_deg`): キューを立てると、構えている間は角度 + 12° 以上の高さから、距離 × (1 + 0.8 × sinθ) に引いて見る。
-- 確認: `tests/masse_shots.gd`(物理の式・曲がる向きと量・左右対称・転がりで真っすぐ、中ボタンの操作・上限・BREAK・図・REFRAIN)、`tests/capture_screens.gd` の `screen_masse.png`。
+- 確認: `tests/masse_shots.gd`(物理の式・曲がる向きと量・左右対称・転がりで真っすぐ、矢印ボタンと W/S、中ボタンの操作・上限・BREAK・図・REFRAIN)、`tests/capture_screens.gd` の `screen_masse.png`。
 
 ## ジャンプ(ユーザー指示。段階③: 手球が実際に跳ぶ)
 - `BallState.height`(台からの高さ px、0 = 台の上)と `vertical_velocity`(上向き px/s)。`is_airborne()`。止める処理(ポケット・盤面を戻す・手球を戻す)では 0 にする。
@@ -143,7 +144,7 @@
 ## ヘッドレス検証(tests/)
 - `tests/scale_equivalence.gd`: 縮尺を変えても動きが相似か確かめる記録(上の「設計上の決定事項」の世界の縮尺)。縮尺を変えて2回流し、出力を比べる。
 - `tests/localization.gd`: 日本語表示(訳されていない英語・枠からのはみ出し・英語に戻せること)。
-- `tests/capture_screens.gd`: ウィンドウを開いて 3D・キューを立てた構え(masse)・JUMP 60° の構え(jump)・2D・SETTINGS・ブレイク後の REFRAIN(軌跡 2D/3D・メニュー・APPLY の確認)・ファウル表示・REFRAIN メニューの ADVICE の画面を `build/screen_*.png` に保存する(末尾に `-- ja` で日本語、`build/screen_ja_*.png`。--headless では描画されない。モーダルを開いている間は tree が止まるので、ボタンの弾むアニメーションが途中で写ることがある)。
+- `tests/capture_screens.gd`: ウィンドウを開いて 3D・キューを立てた構え(masse)・JUMP 60° の構え(jump)・水平の PLAY(角度の矢印だけの枠、cue_level)・2D・SETTINGS・ブレイク後の REFRAIN(軌跡 2D/3D・メニュー・APPLY の確認)・ファウル表示・REFRAIN メニューの ADVICE の画面を `build/screen_*.png` に保存する(末尾に `-- ja` で日本語、`build/screen_ja_*.png`。--headless では描画されない。モーダルを開いている間は tree が止まるので、ボタンの弾むアニメーションが途中で写ることがある)。
 - `tests/view_switch.gd`: 本番の2Dではキューを操作できず3Dに切り替わること、REFRAIN 中は2Dで操作できること、Shift の俯瞰でマップを隠すことを確認する。
 - `tests/physics_soak.gd`: ランダム300ショットで、すり抜け・NaN・停止しない・静止時の重なりを検出する。
 - `tests/game_flow.gd`: main.tscn を使い、正しいブレイク / 空振り / スクラッチ復帰 / 違う球へのファーストタッチを確認する。
