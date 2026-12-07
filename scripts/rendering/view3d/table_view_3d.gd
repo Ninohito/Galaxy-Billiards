@@ -94,10 +94,14 @@ var _ghost: MeshInstance3D = null
 var _aim_direction: Vector2 = Vector2.RIGHT
 var _aim_active: bool = false
 var _assist: bool = true
+## 台の線だけ(JUMP キュー): ゴーストボールと分離角を出さず、線はほかの球を無視してクッションまで。
+var _table_line_only: bool = false
 var _cue_visible: bool = false
 var _cue_origin: Vector2 = Vector2.ZERO
 var _cue_direction: Vector2 = Vector2.RIGHT
 var _tip_distance: float = CueRenderer.REST_TIP_DISTANCE
+## キューの角度(度。0 = 水平)。
+var _cue_elevation: float = 0.0
 var _dissolve: float = 0.0
 var _spin: Vector2 = Vector2.ZERO
 var _cue_is_solid: bool = true
@@ -132,6 +136,7 @@ func _ready() -> void:
 	_build_target_marks()
 	_build_trails()
 	_camera = CameraRig3D.new()
+	_camera.cue_distance_scale = CueType.camera_distance_scale(_cue_kind)
 	add_child(_camera)
 	_camera.current = true
 	set_active(false)
@@ -149,12 +154,14 @@ func set_active(active: bool) -> void:
 			_camera.set_focus(cue.position, _aim_direction, true)
 
 
-## 照準の状態(direction: 打つ向き、is_active: 打てる状態か、show_assist: ゴーストボール等を出すか)。
-func set_aim(direction: Vector2, is_active: bool, show_assist: bool) -> void:
+## 照準の状態(direction: 打つ向き、is_active: 打てる状態か、show_assist: ゴーストボール等を出すか、
+## table_line_only: 台の線だけ(JUMP キュー。AimingGuide と同じ))。
+func set_aim(direction: Vector2, is_active: bool, show_assist: bool, table_line_only: bool = false) -> void:
 	if direction.length_squared() > 0.0001:
 		_aim_direction = direction.normalized()
 	_aim_active = is_active
-	_assist = show_assist
+	_assist = show_assist and not table_line_only
+	_table_line_only = table_line_only
 
 
 ## キューの状態。origin: 構えたときの手球の位置、tip_distance: 手球中心から先端まで(2Dと同じ値)、
@@ -167,7 +174,8 @@ func set_cue_state(
 		tip_distance: float = CueRenderer.REST_TIP_DISTANCE,
 		dissolve: float = 0.0,
 		spin: Vector2 = Vector2.ZERO,
-		solid: bool = true) -> void:
+		solid: bool = true,
+		elevation: float = 0.0) -> void:
 	_cue_visible = p_visible
 	_cue_is_solid = solid
 	_cue_origin = origin
@@ -176,6 +184,10 @@ func set_cue_state(
 	_tip_distance = tip_distance
 	_dissolve = clampf(dissolve, 0.0, 1.0)
 	_spin = spin
+	if not is_equal_approx(elevation, _cue_elevation):
+		_cue_elevation = elevation
+		if _camera != null:
+			_camera.cue_elevation_deg = elevation
 
 
 ## キューの種類(長さ・太さ・色が変わる。ワイヤーフレームの色も種類ごと)。形ごと作り直す。
@@ -183,6 +195,8 @@ func set_cue_kind(kind: CueType.Kind) -> void:
 	if kind == _cue_kind:
 		return
 	_cue_kind = kind
+	if _camera != null:
+		_camera.cue_distance_scale = CueType.camera_distance_scale(kind)
 	_build_cue_meshes()
 
 
@@ -522,8 +536,11 @@ func _sync_balls(delta: float = 0.0) -> void:
 			continue
 		ball.transform = Transform3D(
 				View3DMapping.orientation_to_3d(drop["orientation"]),
-				View3DMapping.to_3d(pos, lerpf(r, -PIT_DEPTH + r * 0.5, sink)))
-		shadow.position = View3DMapping.to_3d(pos + Vector2(1.0, 2.0) * TableGeometry.WORLD_SCALE, 0.05 * TableGeometry.WORLD_SCALE)
+				View3DMapping.to_3d(pos, lerpf(r + state.height, -PIT_DEPTH + r * 0.5, sink)))
+		# 浮いている球(ジャンプ)の影は台に残り、高いほど光の向きへずれて小さくなる
+		shadow.position = View3DMapping.to_3d(pos + Vector2(1.0, 2.0) * TableGeometry.WORLD_SCALE
+				+ BallRenderer.AIRBORNE_SHADOW_SHIFT * state.height, 0.05 * TableGeometry.WORLD_SCALE)
+		shadow.scale = Vector3.ONE / (1.0 + state.height / (r * 4.0))
 	_update_ball_fade()
 
 
@@ -602,13 +619,15 @@ func _update_cue() -> void:
 	var forward: Vector3 = View3DMapping.dir_to_3d(_cue_direction)
 	# 照準方向を向いたときの右手側(forward × 上)
 	var right: Vector3 = forward.cross(Vector3.UP).normalized()
-	# 撞点: 手球を後ろから見たときの左右(right)・上下(UP)のずれ
-	var offset: Vector3 = (right * _spin.x + Vector3.UP * _spin.y) * (r * ShotData.MAX_TIP_OFFSET_RATIO)
+	# キューの向き(手元から先端へ)。物理の角度が小さいときも見た目は CUE_ELEVATION_DEG だけ立てる
+	var e: float = deg_to_rad(maxf(CUE_ELEVATION_DEG, _cue_elevation))
+	var cue_dir: Vector3 = forward * cos(e) + Vector3.DOWN * sin(e)
+	# 撞点: キューに垂直な面の中の左右(right)・上下(キューに沿って上 = forward sin + UP cos)のずれ
+	var cue_up: Vector3 = forward * sin(e) + Vector3.UP * cos(e)
+	var offset: Vector3 = (right * _spin.x + cue_up * _spin.y) * (r * ShotData.MAX_TIP_OFFSET_RATIO)
 	var back: float = sqrt(maxf(r * r - offset.length_squared(), 0.0))
 	var center: Vector3 = View3DMapping.to_3d(_cue_origin, r)
-	var contact: Vector3 = center - forward * back + offset
-	var e: float = deg_to_rad(CUE_ELEVATION_DEG)
-	var cue_dir: Vector3 = forward * cos(e) + Vector3.DOWN * sin(e)
+	var contact: Vector3 = center - cue_dir * back + offset
 	_cue_pivot.transform = Transform3D(Basis.looking_at(cue_dir, Vector3.UP), contact)
 	# 先端と手球表面の隙間(2Dの tip_distance は手球中心から先端まで)
 	_cue_body.position = Vector3(0.0, 0.0, _tip_distance - r)
@@ -750,8 +769,9 @@ func _update_guides(cue: BallState) -> void:
 	_ghost.visible = false
 	if not _aim_active or cue == null or cue.is_pocketed:
 		return
-	var prediction: ShotPrediction = ShotPrediction.compute(
-			cue.position, _aim_direction, _physics.balls, TableGeometry.PLAYFIELD_SIZE)
+	var no_balls: Array[BallState] = []
+	var prediction: ShotPrediction = ShotPrediction.compute(cue.position, _aim_direction,
+			no_balls if _table_line_only else _physics.balls, TableGeometry.PLAYFIELD_SIZE)
 	var start: Vector2 = cue.position + _aim_direction * (cue.radius + 1.0 * TableGeometry.WORLD_SCALE)
 	var segments: Array = []
 	if (prediction.end_position - start).dot(_aim_direction) > 0.0:

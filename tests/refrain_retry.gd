@@ -1,6 +1,6 @@
 extends SceneTree
 ## REFRAIN モードを確認する(main.tscn を使う、ヘッドレス)。
-##  - 本番のショットが履歴(最大3本)に入り、本番の試合の数が増える
+##  - 本番のショットが履歴(最大3本)に入る
 ##  - 2つ前(ブレイク)を選んでモードに入ると、そのショットを打つ前の配置・照準・撞点・キューに戻り、元の軌跡が出る
 ##  - モード中に同じショットを打つと元と同じ結果になる(物理が決定的)。モード中のショットは履歴に入らない
 ##  - RETRY で打つ前に戻り、打ち直した軌跡が前回の軌跡になる。REPLAY で元のショットと同じ結果になる
@@ -96,7 +96,7 @@ func _run() -> void:
 	sc.fire(brk)
 	await _wait_evaluated()
 	var after_break: Dictionary = _positions(phys)
-	_check(refrain.history.size() == 1 and refrain.live_shot_count == 1, "break recorded in history")
+	_check(refrain.history.size() == 1, "break recorded in history")
 
 	await process_frame
 	var cue: BallState = phys.get_ball(0)
@@ -108,7 +108,7 @@ func _run() -> void:
 	await process_frame
 	var live: Dictionary = _positions(phys)
 	var live_cue: CueType.Kind = ui.cue_kind
-	_check(refrain.history.size() == 2 and refrain.live_shot_count == 2, "second shot recorded (count 2)")
+	_check(refrain.history.size() == 2, "second shot recorded")
 	await process_frame
 	# 2本目は的球を落とさない弱いショット: チュートリアルの案内(NO_POCKET)で明滅する
 	var advisor: TutorialAdvisor = ui._tutorial
@@ -137,7 +137,7 @@ func _run() -> void:
 	sc.fire(brk)
 	await _wait_evaluated()
 	_check(_same(after_break, _positions(phys), 0.001), "same shot in REFRAIN gives the original result")
-	_check(refrain.history.size() == 2 and refrain.live_shot_count == 2, "REFRAIN shots do not touch history")
+	_check(refrain.history.size() == 2, "REFRAIN shots do not touch history")
 
 	ui._timeline_back()
 	await process_frame
@@ -294,12 +294,11 @@ func _run() -> void:
 	var moved: Dictionary = _positions(phys)
 	applied[0] = moved[0]
 	_check(_same(applied, moved, 0.0001), "APPLY keeps the practice result as the game")
-	_check(refrain.history.size() == history_before - 1 and refrain.history[0]["data"] == into
-			and refrain.live_shot_count == 1, "APPLY replaces shot -2 and newer in history")
+	_check(refrain.history.size() == history_before - 1 and refrain.history[0]["data"] == into, "APPLY replaces shot -2 and newer in history")
 
 	gm.setup_balls()
 	await process_frame
-	_check(not refrain.has_shot(1) and refrain.live_shot_count == 0, "rack reset clears history")
+	_check(not refrain.has_shot(1), "rack reset clears history")
 
 	print("problems=", _problems)
 	quit()

@@ -171,6 +171,9 @@ func move_cue_ball(pos: Vector2) -> bool:
 	cue.position = pos
 	cue.velocity = Vector2.ZERO
 	cue.spin = Vector2.ZERO
+	cue.side_spin = 0.0
+	cue.height = 0.0
+	cue.vertical_velocity = 0.0
 	return true
 
 
@@ -227,6 +230,9 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 		state.is_pocketed = entry["pocketed"]
 		state.velocity = Vector2.ZERO
 		state.spin = Vector2.ZERO
+		state.side_spin = 0.0
+		state.height = 0.0
+		state.vertical_velocity = 0.0
 	_rules.reset()
 	game_state = State.AIMING
 	ball_in_hand = snapshot["ball_in_hand"]
@@ -274,6 +280,9 @@ func _respawn_cue_ball() -> void:
 	cue.position = pos
 	cue.velocity = Vector2.ZERO
 	cue.spin = Vector2.ZERO
+	cue.side_spin = 0.0
+	cue.height = 0.0
+	cue.vertical_velocity = 0.0
 	cue.is_pocketed = false
 
 

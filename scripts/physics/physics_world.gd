@@ -1,6 +1,8 @@
 class_name BilliardPhysicsWorld
 extends Node
 ## Physics World: ボールの移動・衝突・クッション・摩擦・ポケット進入判定を管理する。
+## ジャンプ: 浮いているボール(BallState.height > 0)は重力で落ち、台で跳ねる。浮いている間はクロスの摩擦がなく、ポケットにも落ちない。
+##   クッションには高さによらず当たる(台の外へは飛ばない。簡易化)。球どうしは高さを入れた3次元で当たる(BallCollision.resolve_3d)。
 ## 固定時間刻み(120Hz)で更新し、描画FPSに依存しない。
 ## ルール判定は行わない。ポケットへの進入は ball_pocketed シグナルで通知するのみ。
 
@@ -17,6 +19,8 @@ signal ball_hit(ball_a_id: int, ball_b_id: int, speed: float)
 signal cushion_hit(ball_id: int, speed: float)
 ## ポケットに落ちた(ball_pocketed と同じ時に出る。speed は落ちる直前の速さ)。
 signal pocket_entered(ball_id: int, speed: float)
+## 浮いていたボールが台に着いた(speed は落ちてきた速さ)。
+signal ball_landed(ball_id: int, speed: float)
 
 const FIXED_DT: float = 1.0 / 120.0
 ## 描画が遅れたときに1フレームで進める最大ステップ数(超えた分は捨てる)。
@@ -32,6 +36,11 @@ const OUT_OF_FIELD_EXTRA: float = 4.0 * TableGeometry.WORLD_SCALE
 ## 同じ瞬間の接触とみなす、接触し始めた時刻の差(秒)。実際の球どうしの衝突が続く時間(約0.2〜0.3ミリ秒)の目安。
 ## この間に重なって起きた接触は、まとめて同時に解く(BallCollision.resolve_group)。暫定値。
 const SIMULTANEOUS_WINDOW: float = 0.00025
+## ジャンプ(段階③): 重力の加速度(px/s^2)。実物の 9.8m/s^2 を、球の直径(57mm = 縮尺1.0で12px)に合わせた値。
+const GRAVITY: float = 2060.0 * TableGeometry.WORLD_SCALE
+## 浮いていたボールが台に着いたとき、跳ね返る速さの割合と、これより遅ければ跳ねずに止まる上向きの速さ(px/s)。暫定値。
+const LANDING_RESTITUTION: float = 0.5
+const LANDING_SETTLE_SPEED: float = 40.0 * TableGeometry.WORLD_SCALE
 
 var balls: Array[BallState] = []
 
@@ -92,18 +101,23 @@ func get_ball(ball_id: int) -> BallState:
 
 
 ## 指定ボールの速度と回転を設定する(ショットの初速付与など。呼び出すのはShot Controller側)。
-## spin は縦回転(BallState.spin、px/s)。
-func set_ball_velocity(ball_id: int, velocity: Vector2, spin: Vector2 = Vector2.ZERO) -> void:
+## spin は縦回転(BallState.spin、px/s)、side_spin は横回転(BallState.side_spin、px/s)。
+## vertical_velocity は上向きの速さ(px/s。ジャンプショット)。
+func set_ball_velocity(ball_id: int, velocity: Vector2, spin: Vector2 = Vector2.ZERO, side_spin: float = 0.0,
+		vertical_velocity: float = 0.0) -> void:
 	var state: BallState = get_ball(ball_id)
 	if state != null and not state.is_pocketed:
 		state.velocity = velocity
 		state.spin = spin
+		state.side_spin = side_spin
+		state.vertical_velocity = vertical_velocity
 
 
 ## 盤上に動いている(または回転が残っている)ボールがあるか。
 func is_any_moving() -> bool:
 	for state in balls:
-		if not state.is_pocketed and (state.velocity != Vector2.ZERO or state.spin != Vector2.ZERO):
+		if not state.is_pocketed and (state.velocity != Vector2.ZERO or state.spin != Vector2.ZERO
+				or state.side_spin != 0.0 or state.is_airborne()):
 			return true
 	return false
 
@@ -112,21 +126,24 @@ func _get_max_speed() -> float:
 	var max_speed: float = 0.0
 	for state in balls:
 		if not state.is_pocketed:
-			max_speed = maxf(max_speed, state.velocity.length())
+			max_speed = maxf(max_speed, state.velocity.length() + absf(state.vertical_velocity))
 	return max_speed
 
 
 func _substep(sub_dt: float) -> void:
-	# 1. 移動(向きは回転 spin の分だけ回す。転がっていれば移動量と同じ)
+	# 1. 移動(向きは回転 spin・side_spin の分だけ回す。転がっていれば移動量と同じ)
 	for state in balls:
 		if not state.is_pocketed:
 			state.position += state.velocity * sub_dt
 			BallRotation.roll(state, state.spin * sub_dt)
+			BallRotation.twist(state, state.side_spin * sub_dt)
+			if state.is_airborne():
+				_fly(state, sub_dt)
 	# 2. ボール同士の衝突(同一サブステップ内の複数接触を安定順序で処理・通知する)
 	_resolve_ball_collisions()
 	# 3. ポケット判定(クッションより先に行う。口の線を十分に越えたボール、または口の上で遅くなったボールは落ちる)
 	for state in balls:
-		if not state.is_pocketed:
+		if not state.is_pocketed and state.height <= 0.0:
 			_check_pocket(state)
 	# 4. クッション・ツノ(ジョー)との衝突。ツノに当たれば、その形に応じて反射する
 	for state in balls:
@@ -137,21 +154,22 @@ func _substep(sub_dt: float) -> void:
 				if change >= CUSHION_HIT_MIN_SPEED:
 					cushion_hit.emit(state.ball_id, change)
 			_check_out_of_field(state)
-	# 5. 摩擦(滑り → 転がり)
+	# 5. 摩擦(滑り → 転がり)。浮いている間はクロスに触れないので効かない
 	for state in balls:
-		if not state.is_pocketed:
+		if not state.is_pocketed and state.height <= 0.0:
 			FrictionModel.apply(state, sub_dt)
 	# 6. 縁で遅くなった(止まった)ボールも落とす(止まると次の刻みが来ないので、摩擦の後にも見る)。
 	#    摩擦は位置を変えないので、3. の後で新しく落ちうるのは縁の判定(遅いとき)だけ。速いボールは見なくてよい
 	#    (境目の丸めで判定が変わらないよう、少しだけ広めに通す。通した後の判定は _check_pocket の中で厳密に行う)
 	var lip_speed_sq: float = TableGeometry.POCKET_LIP_FALL_SPEED * TableGeometry.POCKET_LIP_FALL_SPEED * 1.001
 	for state in balls:
-		if not state.is_pocketed and state.velocity.length_squared() <= lip_speed_sq:
+		if not state.is_pocketed and state.height <= 0.0 and state.velocity.length_squared() <= lip_speed_sq:
 			_check_pocket(state)
 
 
 func _resolve_ball_collisions() -> void:
 	var contacts: Array[Dictionary] = []
+	var airborne: Array = []
 	for i in range(balls.size()):
 		var a: BallState = balls[i]
 		if a.is_pocketed:
@@ -163,6 +181,10 @@ func _resolve_ball_collisions() -> void:
 			var min_dist: float = a.radius + b.radius
 			if a.position.distance_squared_to(b.position) >= min_dist * min_dist:
 				continue
+			# どちらかが浮いていれば高さも入れて別に解く(台の上の球どうしの処理は変えない)
+			if a.is_airborne() or b.is_airborne():
+				airborne.append([a, b])
+				continue
 			var lead: float = BallCollision.get_approach_lead(a, b)
 			contacts.append({
 				"a": a,
@@ -171,6 +193,13 @@ func _resolve_ball_collisions() -> void:
 				"low_id": mini(a.ball_id, b.ball_id),
 				"high_id": maxi(a.ball_id, b.ball_id),
 			})
+	for pair in airborne:
+		var pa: BallState = pair[0]
+		var pb: BallState = pair[1]
+		var hit_speed: float = BallCollision.resolve_3d(pa, pb)
+		if hit_speed > 0.0:
+			balls_collided.emit(pa.ball_id, pb.ball_id)
+			ball_hit.emit(pa.ball_id, pb.ball_id, hit_speed)
 	if contacts.is_empty():
 		return
 	if contacts.size() > 1:
@@ -255,9 +284,28 @@ func _check_pocket(state: BallState) -> void:
 			state.is_pocketed = true
 			state.velocity = Vector2.ZERO
 			state.spin = Vector2.ZERO
+			state.side_spin = 0.0
+			state.height = 0.0
+			state.vertical_velocity = 0.0
 			ball_pocketed.emit(state.ball_id)
 			pocket_entered.emit(state.ball_id, speed)
 			return
+
+
+## 浮いているボールを上下に動かす(重力・台で跳ねる)。台に着いた瞬間に ball_landed を出す。
+func _fly(state: BallState, sub_dt: float) -> void:
+	state.vertical_velocity -= GRAVITY * sub_dt
+	state.height += state.vertical_velocity * sub_dt
+	if state.height > 0.0:
+		return
+	state.height = 0.0
+	if state.vertical_velocity >= 0.0:
+		return
+	var impact: float = -state.vertical_velocity
+	state.vertical_velocity = impact * LANDING_RESTITUTION
+	if state.vertical_velocity < LANDING_SETTLE_SPEED:
+		state.vertical_velocity = 0.0
+	ball_landed.emit(state.ball_id, impact)
 
 
 ## 保険: 落ちる深さを越えても落ちなかったボールが、台の外へ大きくはみ出した場合は、
@@ -271,5 +319,8 @@ func _check_out_of_field(state: BallState) -> void:
 		state.is_pocketed = true
 		state.velocity = Vector2.ZERO
 		state.spin = Vector2.ZERO
+		state.side_spin = 0.0
+		state.height = 0.0
+		state.vertical_velocity = 0.0
 		ball_pocketed.emit(state.ball_id)
 		pocket_entered.emit(state.ball_id, speed)

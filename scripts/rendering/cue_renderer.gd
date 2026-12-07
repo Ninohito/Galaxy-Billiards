@@ -123,6 +123,10 @@ static func colors_for(kind: CueType.Kind) -> Dictionary:
 	return colors
 
 
+## キューの角度(度。0 = 水平)。上から見た長さを縮めるのに使う。
+var elevation: float = 0.0
+
+
 func _ready() -> void:
 	visible = false
 	_dissolve_material = ShaderMaterial.new()
@@ -138,7 +142,8 @@ func set_cue_state(
 		p_position: Vector2,
 		p_direction: Vector2,
 		p_tip_distance: float = REST_TIP_DISTANCE,
-		p_dissolve_progress: float = 0.0) -> void:
+		p_dissolve_progress: float = 0.0,
+		p_elevation: float = 0.0) -> void:
 	cue_visible = p_visible
 	visible = p_visible
 	if not p_visible:
@@ -156,6 +161,8 @@ func set_cue_state(
 	rotation = angle
 	tip_distance = p_tip_distance
 	dissolve_progress = clampf(p_dissolve_progress, 0.0, 1.0)
+	var elevation_changed: bool = not is_equal_approx(p_elevation, elevation)
+	elevation = p_elevation
 
 	var is_dissolving: bool = dissolve_progress > 0.0
 	if is_dissolving:
@@ -171,6 +178,7 @@ func set_cue_state(
 			not is_equal_approx(angle, _drawn_angle)
 			or not is_equal_approx(tip_distance, _drawn_tip_distance)
 			or is_dissolving != _drawn_dissolving
+			or elevation_changed
 	):
 		_drawn_angle = angle
 		_drawn_tip_distance = tip_distance
@@ -181,7 +189,8 @@ func set_cue_state(
 func _draw() -> void:
 	if not cue_visible:
 		return
-	var total_len: float = CueType.cue_length(cue_kind)
+	# 上から見るので、立てたキューは cos(角度) 倍に短く見える
+	var total_len: float = CueType.cue_length(cue_kind) * cos(deg_to_rad(elevation))
 	var lit_sign: float = -1.0 if cos(rotation) >= 0.0 else 1.0
 	if dissolve_progress <= 0.0:
 		_draw_shadow(total_len)

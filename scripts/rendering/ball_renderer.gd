@@ -57,6 +57,11 @@ const DIGITS: Dictionary = {
 var _state: BallState = null
 ## 最後に描いたときの向き。変化したときだけ再描画する。
 var _drawn_orientation: Basis = Basis.IDENTITY
+## 浮いている球(ジャンプ)の見せ方: 高さ1pxあたりの拡大(上から見て近く見える)と、影のずれ(光の向き、px/高さpx)。
+const AIRBORNE_SCALE_PER_PX: float = 0.012 / TableGeometry.WORLD_SCALE
+const AIRBORNE_SHADOW_SHIFT: Vector2 = Vector2(0.35, 0.55)
+## 描いた影の高さ(px、整数。変わったら描き直す)。
+var _drawn_height: int = 0
 ## ポケットに落ちる動き(PocketDrop)。
 var _drop: PocketDrop.Tracker = PocketDrop.Tracker.new()
 
@@ -81,7 +86,13 @@ func _sync_from_state(delta: float = 0.0) -> void:
 	visible = drop["visible"]
 	position = (drop["position"] as Vector2).round()
 	var sink: float = drop["sink"]
-	scale = Vector2.ONE * lerpf(1.0, PocketDrop.SINK_SCALE_2D, sink)
+	scale = Vector2.ONE * lerpf(1.0, PocketDrop.SINK_SCALE_2D, sink) * (1.0 + _state.height * AIRBORNE_SCALE_PER_PX)
+	# 浮いている球はほかの球より上に描き、影を光の向きへずらす
+	z_index = 1 if _state.height > 0.0 else 0
+	var height_px: int = roundi(_state.height)
+	if height_px != _drawn_height:
+		_drawn_height = height_px
+		queue_redraw()
 	var brightness: float = lerpf(1.0, PocketDrop.SINK_BRIGHTNESS_2D, sink)
 	modulate = Color(brightness, brightness, brightness, 1.0)
 	var orientation: Basis = drop["orientation"]
@@ -92,7 +103,8 @@ func _sync_from_state(delta: float = 0.0) -> void:
 
 func _draw() -> void:
 	var r: int = int(TableGeometry.BALL_RADIUS)
-	PixelDraw.fill_disc(self, Vector2i(TableGeometry.px(1.0), TableGeometry.px(2.0)), r, SHADOW_COLOR)
+	var shadow_offset: Vector2 = Vector2(TableGeometry.px(1.0), TableGeometry.px(2.0)) + AIRBORNE_SHADOW_SHIFT * float(_drawn_height)
+	PixelDraw.fill_disc(self, Vector2i(shadow_offset.round()), r, SHADOW_COLOR)
 
 	var edge: float = float(r) + 0.5
 	var inverse: Basis = _drawn_orientation.transposed()

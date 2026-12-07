@@ -18,8 +18,6 @@ extends Node
 ##   THIN_CUT      どのポケットへ入れるにも、カットの角度が THIN_CUT_DEG 以上(薄すぎる)。
 ## 理由は重なることがある(例: RAIL_STRAIGHT のときは THIN_CUT も出やすい)。どれを案内するかは表示側で決める。
 
-signal advice_changed
-
 enum Reason { NO_POCKET, TOO_STRONG, WEAK_BREAK, SCRATCH, WRONG_FIRST, NO_CONTACT, BLOCKED_PATH, RAIL_STRAIGHT, THIN_CUT }
 
 const REASON_NAMES: Array[String] = [
@@ -91,11 +89,8 @@ static func has_blink_reason(list: Array) -> bool:
 
 func _clear() -> void:
 	_pending = {}
-	if reasons.is_empty() and last_break.is_empty():
-		return
 	reasons.clear()
 	last_break = {}
-	advice_changed.emit()
 
 
 func _on_pre_shot(snapshot: Dictionary, _data: ShotData) -> void:
@@ -131,7 +126,6 @@ func _on_shot_evaluated(fouls: Array[NineBallRules.FoulReason]) -> void:
 	last_break = result["break"]
 	if should_blink():
 		serial += 1
-	advice_changed.emit()
 
 
 ## 1本のショットの案内の理由を求める(テストからも呼ぶ)。

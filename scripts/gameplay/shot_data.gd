@@ -7,6 +7,8 @@ var aim_direction: Vector2 = Vector2.RIGHT
 ## 撞点。-1.0〜1.0。x: 左(-)〜右(+)、y: 下(-、引き球)〜上(+、押し球)。
 var spin_x: float = 0.0
 var spin_y: float = 0.0
+## キューの角度(度。0 = 水平、上げるほど立てる)。上限はキューごと(CueType.max_elevation)。
+var cue_elevation: float = 0.0
 ## ショット強度の上限(2.0 = 200%)。1.0(100%)を超える分は、ブレイク向けの強打。
 const MAX_POWER: float = 2.0
 ## 撞点 1.0 が、手球の中心から何ずれた位置か(半径に対する比)。暫定値。
