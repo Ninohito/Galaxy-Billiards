@@ -13,7 +13,7 @@ extends CanvasLayer
 ##            ゲージ中は照準を固定する。
 ##   CUE    : POWER モジュールの CUE ボタン(または 1/2/3 キー)でキューを PLAY / BREAK / JUMP(仮)に切り替える。
 ##            BREAK は初速が高く、180%以上でさらに強くなる(CueType)。ゲージ・ストローク中は変えられない。
-##            強さの上限: PLAY 125%(既定。POWERバーをドラッグして5%刻みで変えられる)、JUMP 150%、BREAK 200%。
+##            強さの上限: PLAY 125%(既定。POWERバーをドラッグして5%刻みで変えられる)、JUMP 200%、BREAK 200%。
 ##            ゲージは常に 0〜200% を動き、上限を超えた分は暗く表示され、撃つ強さは上限で頭打ちになる。
 ##            ラックを組んだとき(ブレイク)は BREAK キューを選んだ状態にし、ブレイクの球が止まったら自動で PLAY に戻す。
 ##   手球を動かす: 手球の周りに黄緑のリングが出ている間(ブレイク・ファウルの後・SETTINGS の MOVE CUE BALL)、
@@ -49,7 +49,8 @@ extends CanvasLayer
 ##
 ## 画面上部: 歯車ボタン = SETTINGS 画面、REFRAIN ボタン = REFRAIN 画面(中身は今後)。開いている間はゲームを一時停止。
 ##
-## SPIN の矢印ボタン : 撞点の X・Y を SPIN_BUTTON_STEP ずつ増減(2D・3Dとも)。
+## SPIN の矢印ボタン : 撞点の X・Y を SPIN_BUTTON_STEP ずつ増減(2D・3Dとも)。A / D キーで撞点の左右(SPIN_KEY_STEP)。
+## キューの角度 : W / S キー、ANGLE の図の矢印ボタン、キュー操作モードの中ボタンの上下ドラッグ(PLAY・JUMP。BREAK は立てられない)。
 
 ## 照準が動くために必要な、手球からカーソルまでの最小距離(px)。
 
@@ -66,6 +67,8 @@ const AIM_FINE_STEP: float = 0.008727
 const FINE_FACTOR: float = 0.25
 ## SPIN の矢印ボタン1回あたりの撞点の増減。
 const SPIN_BUTTON_STEP: float = 0.1
+## A / D キー1回(押しっぱなしで連続)で動かす撞点の左右。Alt で1/4。
+const SPIN_KEY_STEP: float = 0.05
 ## キュー操作モード中の AIM モジュールの色(緑の補色寄りのオレンジ)。
 const CUE_MODE_BG: Color = Color(0.33, 0.14, 0.03, 1.0)
 const CUE_MODE_BORDER: Color = Color(1.0, 0.6, 0.2, 1.0)
@@ -471,6 +474,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			# W / S: キューを立てる・寝かせる(押しっぱなしで連続。ブラウザでも使える操作として追加)
 			var key_step: float = ELEVATION_KEY_STEP_DEG * (FINE_FACTOR if key.alt_pressed else 1.0)
 			_step_elevation(key_step if key.keycode == KEY_W else -key_step)
+			return
+		if (key.keycode == KEY_A or key.keycode == KEY_D) and not key.ctrl_pressed and not key.meta_pressed:
+			# A / D: 撞点を左右へ動かす(押しっぱなしで連続。ユーザー指示)
+			var tip_step: float = SPIN_KEY_STEP * (FINE_FACTOR if key.alt_pressed else 1.0)
+			_on_spin_step(Vector2(tip_step if key.keycode == KEY_D else -tip_step, 0.0))
 			return
 		if key.echo:
 			return

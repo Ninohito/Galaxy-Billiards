@@ -135,6 +135,13 @@ func _ui_checks() -> void:
 	ui._elevation_buttons[0].pressed.emit()
 	ui._elevation_buttons[0].pressed.emit()
 	_check(ui.cue_elevation() == 0.0, "S and the down arrow lower the cue (not below level)")
+	var x0: float = ui.spin_x
+	ui._unhandled_input(_key(KEY_D))
+	ui._unhandled_input(_key(KEY_D, true))
+	_check(is_equal_approx(ui.spin_x, x0 + 2.0 * UIController.SPIN_KEY_STEP), "D moves the tip right (and repeats while held)")
+	ui._unhandled_input(_key(KEY_A))
+	ui._unhandled_input(_key(KEY_A))
+	_check(is_equal_approx(ui.spin_x, x0), "A moves the tip left")
 	# ヘッドレスではマウスを固定できず、次のフレームでキュー操作モードが解ける。同じフレームの中で操作する
 	ui._toggle_mouse_aim()
 	_check(ui.mouse_aiming, "entered cue mode")

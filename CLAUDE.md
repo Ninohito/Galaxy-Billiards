@@ -107,7 +107,7 @@
   - θ = 0 なら従来の `spin_for` / `side_spin_for` と同じ。照準線には反映しない。
 - 表示: 角度の図 `scripts/ui/cue_elevation_view.gd`(横から見た台・手球・キューと角度。POWER モジュールの上、`ELEVATION_VIEW_RECT`。0° のときはフェードで消える)。キューは種類ごとの色・太さ(`CueRenderer.colors_for`、握りが見えるよう実物より短く)で描き、先端を撞点(縦)に当てる。撞点はオレンジの点、手球の中心を通るキューの向きの点線と比べて上下がわかる(ユーザー指示。横は SPIN モジュール)。3Dのキューは角度どおり立てて描き(見た目の最低 `CUE_ELEVATION_DEG` 3°)、撞点はキューに垂直な面の中で取る。2Dのキューは上から見た長さ(cosθ 倍)。
   - カメラ(`CameraRig3D.cue_elevation_deg`): キューを立てると、構えている間は角度 + 12° 以上の高さから、距離 × (1 + 0.8 × sinθ) に引いて見る。
-- 確認: `tests/masse_shots.gd`(物理の式・曲がる向きと量・左右対称・転がりで真っすぐ、矢印ボタンと W/S、中ボタンの操作・上限・BREAK・図・REFRAIN)、`tests/capture_screens.gd` の `screen_masse.png`。
+- 確認: `tests/masse_shots.gd`(物理の式・曲がる向きと量・左右対称・転がりで真っすぐ、矢印ボタンと W/S・A/D、中ボタンの操作・上限・BREAK・図・REFRAIN)、`tests/capture_screens.gd` の `screen_masse.png`。
 
 ## ジャンプ(ユーザー指示。段階③: 手球が実際に跳ぶ)
 - `BallState.height`(台からの高さ px、0 = 台の上)と `vertical_velocity`(上向き px/s)。`is_airborne()`。止める処理(ポケット・盤面を戻す・手球を戻す)では 0 にする。
@@ -185,7 +185,7 @@
   - キュー操作モード中の視点: 右ドラッグ / 矢印キー(キューは動かさない。REFRAIN 中の ←→ はタイムライン)。SETTINGS の「CUE CAMERA ASSIST」(`GameSettings.cue_camera_assist`、既定ON)がONなら、キュー操作モードに入ると視点がキューの真後ろへ戻り(高さは4〜30°に収める)、視点は感度0.1倍(`CameraRig3D.CUE_LOOK_SENSITIVITY`)で左右±25°・上下±10°だけ動き、操作をやめて0.4秒後からゆっくり(毎秒1.5の割合で)まっすぐの目線へ戻る(`camera_rig_3d.gd` の `set_cue_mode` / `look`)。OFFなら視点モードと同じ感度で自由に回る。
 - 狙う球(最小番号の的球、`NineBallRules.get_lowest_target`)の3D表示(ユーザー指示: 3Dでもわかりやすく、うっすら明滅): 足元の細い白い輪(不透明度0.25〜0.7で明滅)、2Dの `TargetIndicator` と同じ広がる波紋(`TargetIndicator.pulse`)、球自体のかすかな光(`shaders/ball_3d.gdshader` の `highlight`、最大0.3)。明滅の周期は2Dの波紋と同じ2.7秒で、波紋の出始めがいちばん明るい。ボールが動いている間は出さない(`TableView3D._update_target_marks`)。確認: `tests/view_switch.gd`。
 - 手球の手前の球を透かす: 3Dで、手球よりカメラ側にある球のうち、手球を隠している部分だけ不透明度を最低0.3まで下げる(`shaders/ball_3d.gdshader` の `focus_*`、`depth_prepass_alpha`。毎フレーム `TableView3D._update_ball_fade` が手球の位置を渡す)。手球自身・手球が無いときは透かさない。
-- SPINモジュールの矢印ボタンで撞点の X・Y を 0.1 ずつ増減(2D・3Dとも)。
+- SPINモジュールの矢印ボタンで撞点の X・Y を 0.1 ずつ増減(2D・3Dとも)。 A / D キーで撞点の左右を 0.05 ずつ(押しっぱなしで連続、Alt で1/4。ユーザー指示。`UIController.SPIN_KEY_STEP`。SPIN の矢印と同じく、ストローク中は不可)。
 - ショット後の自動俯瞰: 手球を撞いた瞬間(`GameManager.shot_started`)から、ボールが止まって打てる状態に戻るまで、打つ直前のカメラに近い側の長レール沿い(2D画面の下側か上側)から台全体を映す(ユーザー指示。以前は打つ直前の向きのまま引いていた)。SETTINGS でオン/オフ(既定オン)。Shift の俯瞰(台の前から)が優先。
 
 ## 切り替えのアニメーション
