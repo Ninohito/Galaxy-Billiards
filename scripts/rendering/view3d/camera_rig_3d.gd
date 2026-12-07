@@ -48,6 +48,10 @@ const CUE_BASE_PITCH_MAX_DEG: float = 30.0
 const CUE_LOOK_RETURN_DELAY: float = 0.4
 const CUE_LOOK_RETURN_RATE: float = 1.5
 ## 手球を動かしている間の見え方: 距離の倍率、見下ろす角度の下限(度)、注視点の先の距離(px)。
+## キューを立てたとき、カメラの高さはキューの角度よりこれだけ上にする(度)。
+const CUE_ELEVATION_CAMERA_MARGIN_DEG: float = 12.0
+## キューを立てたとき、カメラを引く割合(距離 × (1 + これ × sin(角度)))。立てたキューの手前側も映るように。
+const CUE_ELEVATION_PULL_BACK: float = 0.8
 const PLACING_DISTANCE_SCALE: float = 1.6
 const PLACING_PITCH_DEG: float = 45.0
 const PLACING_LOOK_AHEAD: float = 12.0 * TableGeometry.WORLD_SCALE
@@ -76,6 +80,10 @@ var _cue_look_pitch_deg: float = 0.0
 var _cue_look_idle: float = 0.0
 ## 手球を動かしている間か。
 var _placing: bool = false
+## キューの角度(度)。立てたキューを見下ろせるよう、構えている間のカメラはこれより CUE_ELEVATION_CAMERA_MARGIN_DEG 高くする。
+var cue_elevation_deg: float = 0.0
+## 使っているキューによる距離の倍率(JUMP は引いて見る。CueType.camera_distance_scale)。
+var cue_distance_scale: float = 1.0
 
 var _center: Vector3 = Vector3.ZERO
 var _yaw: float = 0.0
@@ -229,17 +237,22 @@ func _goal_yaw() -> float:
 func _goal_pitch() -> float:
 	if overview:
 		return deg_to_rad(_overview_pitch_deg)
-	if _cue_mode:
-		return deg_to_rad(clampf(_cue_base_pitch_deg + _cue_look_pitch_deg, PITCH_MIN_DEG, PITCH_MAX_DEG))
 	if _placing:
 		return deg_to_rad(maxf(pitch_deg, PLACING_PITCH_DEG))
-	return deg_to_rad(pitch_deg)
+	var pitch: float = pitch_deg
+	if _cue_mode:
+		pitch = _cue_base_pitch_deg + _cue_look_pitch_deg
+	if cue_elevation_deg > 0.0:
+		pitch = maxf(pitch, cue_elevation_deg + CUE_ELEVATION_CAMERA_MARGIN_DEG)
+	return deg_to_rad(clampf(pitch, PITCH_MIN_DEG, PITCH_MAX_DEG))
 
 
 func _goal_distance() -> float:
 	if overview:
 		return OVERVIEW_DISTANCE
-	return (DISTANCE * PLACING_DISTANCE_SCALE if _placing else DISTANCE) * zoom
+	if _placing:
+		return DISTANCE * PLACING_DISTANCE_SCALE * zoom
+	return DISTANCE * (1.0 + CUE_ELEVATION_PULL_BACK * sin(deg_to_rad(cue_elevation_deg))) * cue_distance_scale * zoom
 
 
 func _goal_ahead() -> float:

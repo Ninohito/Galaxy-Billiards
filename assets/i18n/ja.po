@@ -385,3 +385,12 @@ msgstr "手球を動かす: この画面を閉じて手球を持ちます。\n�
 
 msgid "MOVE"
 msgstr "動かす"
+
+msgid "ANGLE"
+msgstr "角度"
+
+msgid "%d deg"
+msgstr "%d度"
+
+msgid "CUE  DRAG:SPIN  MID:TURN/ANGLE"
+msgstr "キュー  ドラッグ:撞点  中:支点/角度"

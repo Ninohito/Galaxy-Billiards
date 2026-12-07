@@ -1,14 +1,17 @@
 class_name FrictionModel
 extends RefCounted
-## 摩擦モデル(Milestone 3b-2: 縦回転のみ)。時間ベースでフレームレートに依存しない。
+## 摩擦モデル。時間ベースでフレームレートに依存しない。
 ##
 ## 回転は BallState.spin(「回転による接点の速さ」、px/s)で表す。spin = 角速度 × 半径 を台の面に写したもので、
 ##   spin == velocity なら滑らず転がっている(自然な転がり)、spin == 0 なら無回転(滑っている)、
-##   spin が velocity と逆向きなら引き球の回転。横回転(ひねり)は扱わない。
+##   spin が velocity と逆向きなら引き球の回転。
 ## 滑っている間(velocity != spin): 接点の滑り(velocity - spin)と逆向きに滑り摩擦が働く。
 ##   速度は SLIDING_DECELERATION で、回転はその 5/2 倍で(中身の詰まった球: 慣性モーメント 2/5 m r²)変わり、
 ##   滑りは 7/2 倍の速さで縮む。滑りが無くなったら転がりに移る(このとき velocity + 2/5 spin は保存される)。
 ## 転がっている間: ROLLING_DECELERATION で一定に減速し、spin は velocity と同じに保つ。
+## 横回転(BallState.side_spin)は、台との接点のこすれで SIDE_SPIN_DECELERATION ずつ一定に減る。
+##   キューを水平に撞く限り、横回転は球の進む向きを変えない(曲がるのはクッションに当たったとき。CushionCollision)。
+##   球が止まった後も、横回転が残っていればその場で回り続ける。
 
 ## 転がり摩擦の減速度(px/s^2)。暫定値(以前の DECELERATION と同じ)。
 const ROLLING_DECELERATION: float = 90.0 * TableGeometry.WORLD_SCALE
@@ -18,9 +21,13 @@ const SLIDING_DECELERATION: float = 400.0 * TableGeometry.WORLD_SCALE
 const SPIN_RESPONSE: float = 2.5
 ## この速さ(px/s)以下で転がっていたら停止させる。
 const STOP_SPEED: float = 5.0 * TableGeometry.WORLD_SCALE
+## 横回転の減り方(赤道の表面の速さの減速度、px/s^2)。暫定値。最大の横回転(PLAY 125%)が約3秒で無くなる。
+const SIDE_SPIN_DECELERATION: float = 250.0 * TableGeometry.WORLD_SCALE
 
 
 static func apply(state: BallState, dt: float) -> void:
+	if state.side_spin != 0.0:
+		state.side_spin = move_toward(state.side_spin, 0.0, SIDE_SPIN_DECELERATION * dt)
 	var slip: Vector2 = state.velocity - state.spin
 	var slip_speed: float = slip.length()
 	var slip_change: float = (1.0 + SPIN_RESPONSE) * SLIDING_DECELERATION * dt

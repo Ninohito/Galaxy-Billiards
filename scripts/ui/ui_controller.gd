@@ -91,6 +91,13 @@ const CUE_TIP_Y_SENSITIVITY: float = 0.0016
 ## 3Dキュー操作モード: 中ボタンドラッグ1pxあたりの、支点まわりのキューの回転(ラジアン)。
 ## 手元が 1px あたり約0.025px(ゲーム内)動く量。支点が中央なので先端も同じだけ逆へ振れる。
 const CUE_PIVOT_SENSITIVITY: float = 0.00016
+## 3Dキュー操作モード: 中ボタンの上下ドラッグ1pxあたりのキューの角度の変化(度。上へドラッグで立てる)。
+## 立てられないキュー(BREAK)では、上下は従来どおり支点まわりの回転(撞点Y)。
+const CUE_ELEVATION_SENSITIVITY: float = 0.15
+## トラックパッド2本指の上下1あたりのキューの角度の変化(度)。
+const CUE_ELEVATION_PAN_SENSITIVITY: float = 0.75
+## キューの角度の図(CueElevationView)の置き場所(POWER モジュールの上。3D画面の中央の手球にかからない)。
+const ELEVATION_VIEW_RECT: Rect2 = Rect2(758.0, 316.0, 190.0, 84.0)
 ## 支点(ブリッジ)の位置: キュー先端からキュー全長のこの割合だけ手前。0.5 = キューの中央。
 const PIVOT_POSITION_RATIO: float = 0.5
 ## キューを持ち替えるアニメーション: 全体の時間(秒)と、引いて戻す距離(px)。半分の時点で見た目が新しいキューになる。
@@ -114,6 +121,13 @@ var _power_limits: Dictionary = {
 	CueType.Kind.BREAK: CueType.default_power_limit(CueType.Kind.BREAK),
 	CueType.Kind.JUMP: CueType.default_power_limit(CueType.Kind.JUMP),
 }
+## キューごとの角度(度。0 = 水平)。中ボタンの上下で変える。ラックを組むと初期値(JUMP は少し立てる)に戻る。保存はしない。
+var _elevations: Dictionary = {
+	CueType.Kind.PLAY: CueType.default_elevation(CueType.Kind.PLAY),
+	CueType.Kind.BREAK: CueType.default_elevation(CueType.Kind.BREAK),
+	CueType.Kind.JUMP: CueType.default_elevation(CueType.Kind.JUMP),
+}
+var _elevation_view: CueElevationView = null
 ## キュー持ち替えアニメーションの経過時間(負なら動いていない)と、表示中のキュー。
 ## 次のショットがブレイク(ラックを組んでから最初のショット)か。
 var _is_break_shot: bool = false
@@ -238,6 +252,7 @@ func _ready() -> void:
 	_refrain_apply_dialog.confirmed.connect(_apply_refrain)
 	_refrain_toolbar.trails_toggled.connect(_refrain.set_trails_visible)
 	_build_refrain_halo()
+	_build_elevation_view()
 
 
 func _process(delta: float) -> void:
@@ -270,8 +285,10 @@ func _process(delta: float) -> void:
 	_gauge.advance(delta)
 	if can_shoot and not aim_locked and not _view_mode.is_3d and _can_cue_in_2d():
 		_update_aim_from_mouse()
-	_guide.set_aim(aim_direction, can_shoot, aim_locked, assist_enabled)
-	_view3d.set_aim(aim_direction, can_shoot, assist_enabled)
+	# JUMP キューはゴーストボールを出さず、台の面に沿った線だけ(ユーザー指示)
+	var table_line_only: bool = cue_kind == CueType.Kind.JUMP
+	_guide.set_aim(aim_direction, can_shoot, aim_locked, assist_enabled, table_line_only)
+	_view3d.set_aim(aim_direction, can_shoot, assist_enabled, table_line_only)
 	if can_shoot:
 		_auto_overview = false
 	var shift_overview: bool = Input.is_key_pressed(KEY_SHIFT)
@@ -341,7 +358,10 @@ func _input_3d(event: InputEvent) -> bool:
 				_view3d.look_camera(-rel.x * ORBIT_DRAG_SENSITIVITY * fine, rel.y * ORBIT_DRAG_SENSITIVITY * fine)
 			elif motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 				_pivot_cue(-rel.x * CUE_PIVOT_SENSITIVITY * fine)
-				_pivot_cue_vertical(rel.y * CUE_PIVOT_SENSITIVITY * fine)
+				if can_elevate_cue():
+					_elevate_cue(-rel.y * CUE_ELEVATION_SENSITIVITY * fine)
+				else:
+					_pivot_cue_vertical(rel.y * CUE_PIVOT_SENSITIVITY * fine)
 			elif _left_pressed and motion.button_mask & MOUSE_BUTTON_MASK_LEFT:
 				_left_drag += rel.length()
 				if _left_drag > CLICK_SLOP:
@@ -372,7 +392,10 @@ func _input_3d(event: InputEvent) -> bool:
 		var pan_overview: bool = pan.shift_pressed or Input.is_key_pressed(KEY_SHIFT)
 		if mouse_aiming and not pan_overview:
 			_pivot_cue(-pan.delta.x * PIVOT_PAN_SENSITIVITY * pan_fine)
-			_pivot_cue_vertical(pan.delta.y * PIVOT_PAN_SENSITIVITY * pan_fine)
+			if can_elevate_cue():
+				_elevate_cue(-pan.delta.y * CUE_ELEVATION_PAN_SENSITIVITY * pan_fine)
+			else:
+				_pivot_cue_vertical(pan.delta.y * PIVOT_PAN_SENSITIVITY * pan_fine)
 		else:
 			_view3d.orbit_camera(-pan.delta.x * ORBIT_PAN_SENSITIVITY * pan_fine,
 					-pan.delta.y * ORBIT_PAN_SENSITIVITY * pan_fine)
@@ -547,7 +570,7 @@ func _pivot_cue(angle: float) -> void:
 
 
 ## 支点(キュー中央)を中心にキューを上下に回す(手元を上げると先端が下がる)。angle は支点まわりの回転(ラジアン、+で手元が下がる)。
-## キューの傾き(ジャンプ)は扱わないので、先端の上下 = 撞点のYだけを変える。
+## 先端の上下 = 撞点のYだけを変える(キューの角度は変えない)。立てられないキュー(BREAK)の中ボタンの上下で使う。
 func _pivot_cue_vertical(angle: float) -> void:
 	if not _can_handle_cue() or is_zero_approx(angle):
 		return
@@ -555,6 +578,31 @@ func _pivot_cue_vertical(angle: float) -> void:
 	var pivot_distance: float = CueType.cue_length(cue_kind) * PIVOT_POSITION_RATIO
 	# 手元が下がる(+)と、支点の反対側の先端は同じだけ上がる
 	_spin_control.set_spin(spin_x, spin_y + pivot_distance * angle / max_offset)
+
+
+## 今のキューの角度(度。0 = 水平)。
+func cue_elevation() -> float:
+	return float(_elevations[cue_kind])
+
+
+## 今のキューを立てられるか(BREAK は立てられない)。
+func can_elevate_cue() -> bool:
+	return CueType.max_elevation(cue_kind) > 0.0
+
+
+## キューの角度を delta 度だけ変える(0〜キューごとの上限)。中ボタンの上下ドラッグ。
+func _elevate_cue(delta: float) -> void:
+	if not _can_handle_cue() or is_zero_approx(delta):
+		return
+	_elevations[cue_kind] = clampf(cue_elevation() + delta, 0.0, CueType.max_elevation(cue_kind))
+
+
+func _build_elevation_view() -> void:
+	_elevation_view = CueElevationView.new()
+	_elevation_view.add_theme_stylebox_override("panel", ($Layout/SpinBlock as Panel).get_theme_stylebox("panel"))
+	_elevation_view.position = ELEVATION_VIEW_RECT.position
+	_elevation_view.size = ELEVATION_VIEW_RECT.size
+	$Layout.add_child(_elevation_view)
 
 
 ## 支点まわりに angle 回した後の、キューの線と手球の中心の左右のずれ(px、右が+)。
@@ -579,6 +627,7 @@ func build_shot_data() -> ShotData:
 	data.aim_direction = aim_direction
 	data.spin_x = spin_x
 	data.spin_y = spin_y
+	data.cue_elevation = cue_elevation()
 	data.power = minf(_gauge.value if _gauge.running else power, power_limit())
 	data.cue_kind = cue_kind
 	return data
@@ -685,6 +734,8 @@ func _on_balls_reset() -> void:
 func _prepare_break(animate: bool) -> void:
 	_is_break_shot = true
 	_return_to_play_cue = false
+	for kind in CueType.ORDER:
+		_elevations[kind] = CueType.default_elevation(kind)
 	if animate:
 		set_cue_kind(CueType.Kind.BREAK)
 	else:
@@ -893,6 +944,7 @@ func _apply_shot_data(data: ShotData) -> void:
 	aim_direction = data.aim_direction.normalized()
 	_spin_control.set_spin(data.spin_x, data.spin_y)
 	cue_kind = data.cue_kind
+	_elevations[cue_kind] = data.cue_elevation
 	_cue_swap_time = -1.0
 	_apply_cue_visual(cue_kind)
 
@@ -906,6 +958,7 @@ func _enter_refrain(index: int) -> void:
 		"aim": aim_direction,
 		"spin": Vector2(spin_x, spin_y),
 		"cue_kind": cue_kind,
+		"elevations": _elevations.duplicate(),
 		"is_break_shot": _is_break_shot,
 		"return_to_play_cue": _return_to_play_cue,
 		"foul_visible": _foul_panel.visible,
@@ -1025,6 +1078,7 @@ func _exit_refrain() -> void:
 	var spin: Vector2 = ui["spin"]
 	_spin_control.set_spin(spin.x, spin.y)
 	cue_kind = ui["cue_kind"]
+	_elevations = (ui["elevations"] as Dictionary).duplicate()
 	_cue_swap_time = -1.0
 	_apply_cue_visual(cue_kind)
 	_is_break_shot = ui["is_break_shot"]
@@ -1153,7 +1207,8 @@ func _update_cue_visual(can_shoot: bool) -> void:
 			_stroke.origin_position,
 			data.aim_direction,
 			_stroke.tip_distance,
-			_stroke.dissolve_progress
+			_stroke.dissolve_progress,
+			data.cue_elevation
 		)
 		_view3d.set_cue_state(
 			true,
@@ -1162,7 +1217,8 @@ func _update_cue_visual(can_shoot: bool) -> void:
 			_stroke.tip_distance,
 			_stroke.dissolve_progress,
 			Vector2(data.spin_x, data.spin_y),
-			true
+			true,
+			data.cue_elevation
 		)
 		return
 	var cue_ball: BallState = _physics.get_ball(0)
@@ -1173,9 +1229,9 @@ func _update_cue_visual(can_shoot: bool) -> void:
 	# 3Dでは打てる間は常にキューを構える。2D(ミニマップ含む)は照準を固定したときだけ表示する。
 	# 3Dのキューは、構えている間はワイヤーフレーム、SHOOT を押した後(ゲージ中)は通常の表示
 	var rest_tip: float = CueRenderer.REST_TIP_DISTANCE + _cue_swap_offset()
-	_view3d.set_cue_state(true, cue_ball.position, aim_direction, rest_tip, 0.0, spin, _gauge.running)
+	_view3d.set_cue_state(true, cue_ball.position, aim_direction, rest_tip, 0.0, spin, _gauge.running, cue_elevation())
 	if aim_locked:
-		_cue.set_cue_state(true, cue_ball.position, aim_direction, rest_tip)
+		_cue.set_cue_state(true, cue_ball.position, aim_direction, rest_tip, 0.0, cue_elevation())
 	else:
 		_cue.set_cue_state(false, Vector2.ZERO, aim_direction)
 
@@ -1224,7 +1280,8 @@ func _refresh_labels() -> void:
 		_aim_state_label.text = "IN HAND  CLICK CUE BALL"
 	elif _view_mode.is_3d:
 		_aim_state_label.text = (
-				"CUE  DRAG:SPIN  MID:PIVOT" if mouse_aiming else "VIEW  MID-DRAG  CLICK:CUE")
+				(("CUE  DRAG:SPIN  MID:TURN/ANGLE" if can_elevate_cue() else "CUE  DRAG:SPIN  MID:PIVOT")
+						if mouse_aiming else "VIEW  MID-DRAG  CLICK:CUE"))
 	elif not _can_cue_in_2d():
 		_aim_state_label.text = "MAP  CLICK TABLE: 3D CUE"
 	else:
@@ -1233,6 +1290,10 @@ func _refresh_labels() -> void:
 	_map_button.text = "MAP ON" if _view_mode.map_visible else "MAP OFF"
 	_cue_button.text = tr("%s CUE") % tr(CueType.display_name(cue_kind))
 	_spin_value_label.text = "X %s\nY %s" % [ShotPreview.signed(spin_x), ShotPreview.signed(spin_y)]
+	var stroking: bool = _stroke.is_active() and _stroke.shot_data != null
+	_elevation_view.set_elevation(_stroke.shot_data.cue_elevation if stroking else cue_elevation())
+	_elevation_view.set_cue(_stroke.shot_data.cue_kind if stroking else cue_kind,
+			_stroke.shot_data.spin_y if stroking else spin_y)
 
 	var limit: float = power_limit()
 	# ゲージ中は現在値、撃ってから球が止まるまでは撃った強さ、次のショットの準備中は空(前回のゲージを残さない)

@@ -23,6 +23,8 @@ const BASE_VOLUME: Dictionary = {
 ## 当たりの強さ(px/s)を音量 0〜1 にする基準(この速さで最大)。
 const BALL_FULL_SPEED: float = 700.0 * TableGeometry.WORLD_SCALE
 const CUSHION_FULL_SPEED: float = 900.0 * TableGeometry.WORLD_SCALE
+## ジャンプした球が台に着く音が最大になる、落ちてくる速さ(px/s)。
+const LANDING_FULL_SPEED: float = 400.0 * TableGeometry.WORLD_SCALE
 const POCKET_FULL_SPEED: float = 450.0 * TableGeometry.WORLD_SCALE
 ## これより弱い当たりは鳴らさない(px/s)。
 const MIN_HIT_SPEED: float = 6.0 * TableGeometry.WORLD_SCALE
@@ -79,6 +81,8 @@ func _ready() -> void:
 	apply_volume()
 	_physics.ball_hit.connect(_on_ball_hit)
 	_physics.cushion_hit.connect(func(_id: int, speed: float) -> void: _hit("cushion", speed, CUSHION_FULL_SPEED))
+	# ジャンプした球が台に着いた音(専用の音源はまだ無いので、クッションの音で代用)
+	_physics.ball_landed.connect(func(_id: int, speed: float) -> void: _hit("cushion", speed, LANDING_FULL_SPEED))
 	_physics.pocket_entered.connect(func(_id: int, speed: float) -> void:
 		play("pocket", 0.6 + 0.4 * clampf(speed / POCKET_FULL_SPEED, 0.0, 1.0)))
 	_shot_controller.shot_fired.connect(func(data: ShotData) -> void:

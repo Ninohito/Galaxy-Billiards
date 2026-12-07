@@ -24,6 +24,27 @@ func _run() -> void:
 	root.add_child(main)
 	await _frames(90)
 	_save("3d")
+	# キューを立てた構え(PLAY 45°・右を撞く)と角度の図
+	var ui_masse: UIController = main.get_node("GameUI")
+	(main.get_node("GameManager") as GameManager).ball_in_hand = false
+	ui_masse.set_cue_kind(CueType.Kind.PLAY)
+	await _frames(40)
+	ui_masse._elevations[CueType.Kind.PLAY] = 45.0
+	ui_masse._spin_control.set_spin(0.8, 0.0)
+	await _frames(60)
+	_save("masse")
+	# JUMP キュー 60°・撞点を下に(角度の図にキューの見た目と撞点)
+	ui_masse.set_cue_kind(CueType.Kind.JUMP)
+	await _frames(40)
+	ui_masse._elevations[CueType.Kind.JUMP] = 60.0
+	ui_masse._spin_control.set_spin(0.0, -0.6)
+	await _frames(60)
+	_save("jump")
+	ui_masse._elevations[CueType.Kind.JUMP] = CueType.default_elevation(CueType.Kind.JUMP)
+	ui_masse._elevations[CueType.Kind.PLAY] = 0.0
+	ui_masse._spin_control.set_spin(0.0, 0.0)
+	ui_masse.set_cue_kind(CueType.Kind.BREAK)
+	await _frames(40)
 	var view_mode: ViewModeController = main.get_node("ViewModeController")
 	view_mode.set_3d(false)
 	await _frames(40)
