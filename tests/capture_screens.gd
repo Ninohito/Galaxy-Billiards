@@ -40,6 +40,11 @@ func _run() -> void:
 	ui_masse._spin_control.set_spin(0.0, -0.6)
 	await _frames(60)
 	_save("jump")
+	# PLAY を水平に: 角度の図は消え、矢印と ANGLE だけの小さな枠になる
+	ui_masse.set_cue_kind(CueType.Kind.PLAY)
+	ui_masse._elevations[CueType.Kind.PLAY] = 0.0
+	await _frames(60)
+	_save("cue_level")
 	ui_masse._elevations[CueType.Kind.JUMP] = CueType.default_elevation(CueType.Kind.JUMP)
 	ui_masse._elevations[CueType.Kind.PLAY] = 0.0
 	ui_masse._spin_control.set_spin(0.0, 0.0)
