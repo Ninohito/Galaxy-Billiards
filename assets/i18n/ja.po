@@ -394,3 +394,73 @@ msgstr "%d度"
 
 msgid "CUE  DRAG:SPIN  MID:TURN/ANGLE"
 msgstr "キュー  ドラッグ:撞点  中:支点/角度"
+
+# AI 対戦・タイトル画面
+msgid "YOU %d - %d CPU"
+msgstr "あなた %d - %d CPU"
+
+msgid "YOU WIN THE RACK!"
+msgstr "このラックはあなたの勝ち!"
+
+msgid "CPU WINS THE RACK"
+msgstr "このラックは CPU の勝ち"
+
+msgid "9 BALL"
+msgstr "9番を落とした"
+
+msgid "CPU: 3 FOULS IN A ROW"
+msgstr "CPU が3回続けてファウル"
+
+msgid "YOU: 3 FOULS IN A ROW"
+msgstr "あなたが3回続けてファウル"
+
+msgid "CLICK / ENTER: NEXT RACK"
+msgstr "クリック / Enter: 次のラック"
+
+msgid "CPU (%s)  THINKING..."
+msgstr "CPU(%s) 考え中..."
+
+msgid "CPU (%s)"
+msgstr "CPU(%s)の番"
+
+msgid "YOUR TURN"
+msgstr "あなたの番"
+
+msgid "FOULS %d"
+msgstr "ファウル %d"
+
+msgid "CPU TURN"
+msgstr "CPU の番"
+
+msgid "EASY"
+msgstr "やさしい"
+
+msgid "NORMAL"
+msgstr "ふつう"
+
+msgid "HARD"
+msgstr "つよい"
+
+msgid "PRACTICE"
+msgstr "練習"
+
+msgid "VS CPU"
+msgstr "CPU と対戦"
+
+msgid "FREE PLAY. USE REFRAIN TO REPEAT A SHOT."
+msgstr "自由に打つ。リフレインで同じショットを練習できます。"
+
+msgid "9-BALL AGAINST THE COMPUTER. BREAKS ALTERNATE.\n3 FOULS IN A ROW LOSES THE RACK."
+msgstr "コンピューターと9ボールで対戦。ブレイクは交互。\n3回続けてファウルするとそのラックは負け。"
+
+msgid "TITLE SCREEN"
+msgstr "タイトル画面"
+
+msgid "BACK TO THE TITLE (PRACTICE / VS CPU).\nA MATCH IN PROGRESS IS ABANDONED."
+msgstr "タイトルに戻る(練習 / CPU と対戦)。\n対戦の途中なら、その対戦は終わります。"
+
+msgid "OPEN"
+msgstr "開く"
+
+msgid "RACK OVER"
+msgstr "ラック終了"

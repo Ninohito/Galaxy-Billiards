@@ -80,8 +80,13 @@ var _cue_look_pitch_deg: float = 0.0
 var _cue_look_idle: float = 0.0
 ## 手球を動かしている間か。
 var _placing: bool = false
-## キューの角度(度)。立てたキューを見下ろせるよう、構えている間のカメラはこれより CUE_ELEVATION_CAMERA_MARGIN_DEG 高くする。
-var cue_elevation_deg: float = 0.0
+## キューの角度(度)。立てたキューを見下ろせるよう、角度が変わったときにカメラの高さを
+## キューの角度 + CUE_ELEVATION_CAMERA_MARGIN_DEG まで上げる(その後は上下に自由に動かせる。
+## 以前は毎フレーム下限として効かせていたため、JUMP の 30° では上下の視点移動がほとんど効かなかった)。
+var cue_elevation_deg: float = 0.0:
+	set(value):
+		cue_elevation_deg = value
+		_raise_pitch_for_cue()
 ## 使っているキューによる距離の倍率(JUMP は引いて見る。CueType.camera_distance_scale)。
 var cue_distance_scale: float = 1.0
 
@@ -137,12 +142,30 @@ func set_cue_mode(active: bool) -> void:
 	_cue_mode = active
 	if active:
 		_yaw_offset = 0.0
-		_cue_base_pitch_deg = clampf(pitch_deg, CUE_BASE_PITCH_MIN_DEG, CUE_BASE_PITCH_MAX_DEG)
+		_cue_base_pitch_deg = clampf(pitch_deg, CUE_BASE_PITCH_MIN_DEG,
+				maxf(CUE_BASE_PITCH_MAX_DEG, _cue_pitch_floor()))
 		_cue_look_yaw = 0.0
 		_cue_look_pitch_deg = 0.0
 	else:
 		# 出るときは、まっすぐの目線の高さを通常の高さとして引き継ぐ
 		pitch_deg = _cue_base_pitch_deg
+
+
+## キューを立てたときのカメラの高さの目安(度)。水平なら 0。
+func _cue_pitch_floor() -> float:
+	if cue_elevation_deg <= 0.0:
+		return 0.0
+	return minf(cue_elevation_deg + CUE_ELEVATION_CAMERA_MARGIN_DEG, PITCH_MAX_DEG)
+
+
+## キューの角度が変わったとき、通常とキュー操作モードの高さを目安まで上げる(低いときだけ)。
+func _raise_pitch_for_cue() -> void:
+	var floor_deg: float = _cue_pitch_floor()
+	if floor_deg <= 0.0:
+		return
+	pitch_deg = maxf(pitch_deg, floor_deg)
+	if _cue_mode and _cue_base_pitch_deg + _cue_look_pitch_deg < floor_deg:
+		_cue_base_pitch_deg = floor_deg - _cue_look_pitch_deg
 
 
 ## キュー操作モードの視点を動かす(感度 CUE_LOOK_SENSITIVITY 倍、範囲あり)。引数は orbit と同じ単位。
@@ -242,8 +265,6 @@ func _goal_pitch() -> float:
 	var pitch: float = pitch_deg
 	if _cue_mode:
 		pitch = _cue_base_pitch_deg + _cue_look_pitch_deg
-	if cue_elevation_deg > 0.0:
-		pitch = maxf(pitch, cue_elevation_deg + CUE_ELEVATION_CAMERA_MARGIN_DEG)
 	return deg_to_rad(clampf(pitch, PITCH_MIN_DEG, PITCH_MAX_DEG))
 
 

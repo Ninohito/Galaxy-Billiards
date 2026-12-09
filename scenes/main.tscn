@@ -15,6 +15,9 @@
 [ext_resource type="Script" path="res://scripts/gameplay/refrain_manager.gd" id="13_refrain"]
 [ext_resource type="Script" path="res://scripts/audio/sound_manager.gd" id="14_sound"]
 [ext_resource type="Script" path="res://scripts/gameplay/tutorial_advisor.gd" id="30_tutorial"]
+[ext_resource type="Script" path="res://scripts/gameplay/match_manager.gd" id="31_match"]
+[ext_resource type="Script" path="res://scripts/gameplay/ai_player.gd" id="32_ai"]
+[ext_resource type="Script" path="res://scripts/ui/title_screen.gd" id="33_title"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_overlay"]
 shader = ExtResource("10_overlay")
@@ -83,6 +86,12 @@ script = ExtResource("13_refrain")
 [node name="TutorialAdvisor" type="Node" parent="."]
 script = ExtResource("30_tutorial")
 
+[node name="MatchManager" type="Node" parent="."]
+script = ExtResource("31_match")
+
+[node name="AiPlayer" type="Node" parent="."]
+script = ExtResource("32_ai")
+
 [node name="BallHover" type="Node" parent="."]
 script = ExtResource("6_hover")
 
@@ -93,3 +102,6 @@ script = ExtResource("9_viewmode")
 
 [node name="SoundManager" type="Node" parent="."]
 script = ExtResource("14_sound")
+
+[node name="TitleScreen" type="CanvasLayer" parent="."]
+script = ExtResource("33_title")

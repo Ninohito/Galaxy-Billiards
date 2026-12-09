@@ -283,6 +283,25 @@ func _ui_checks() -> void:
 	_check(is_equal_approx(ui.cue_elevation(), CueType.default_elevation(CueType.Kind.JUMP)) and ui.cue_elevation() > 0.0,
 			"JUMP cue starts raised (%d deg)" % roundi(ui.cue_elevation()))
 	_check(view._camera._goal_distance() > play_distance * 1.3, "the camera pulls back for the JUMP cue")
+	# 立てたキューでも視点を上下に動かせる(以前は角度+12°が毎フレームの下限で、下へ動かせなかった)
+	var cam: CameraRig3D = view._camera
+	var raised: float = rad_to_deg(cam._goal_pitch())
+	_check(raised >= ui.cue_elevation() + 11.0, "JUMP cue: the camera starts above the cue (%.0f deg)" % raised)
+	cam.orbit(0.0, deg_to_rad(-15.0))
+	var lowered: float = rad_to_deg(cam._goal_pitch())
+	cam.orbit(0.0, deg_to_rad(25.0))
+	var higher: float = rad_to_deg(cam._goal_pitch())
+	_check(lowered < raised - 10.0 and higher > lowered + 20.0,
+			"JUMP cue: the view moves down and up (%.0f -> %.0f -> %.0f deg)" % [raised, lowered, higher])
+	cam.set_cue_mode(true)
+	var base: float = rad_to_deg(cam._goal_pitch())
+	cam.look(0.0, deg_to_rad(-60.0))
+	var look_down: float = rad_to_deg(cam._goal_pitch())
+	cam.look(0.0, deg_to_rad(120.0))
+	var look_up: float = rad_to_deg(cam._goal_pitch())
+	cam.set_cue_mode(false)
+	_check(look_down < base - 3.0 and look_up > base + 3.0,
+			"JUMP cue, cue mode: the view moves down and up (%.0f / %.0f / %.0f deg)" % [look_down, base, look_up])
 	_check(not view._ghost.visible and ui._guide.table_line_only and view._table_line_only,
 			"JUMP cue: no ghost ball, only the line along the table (2D and 3D)")
 	# 台の線はほかの球で止まらずクッションまで(手前に球を置いても同じ長さ)

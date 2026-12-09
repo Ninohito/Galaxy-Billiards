@@ -262,6 +262,39 @@ func _on_ball_pocketed(ball_id: int) -> void:
 	_rules.on_ball_pocketed(ball_id)
 
 
+## 直前のショットで落ちた的球(1〜9)。Rule Manager の記録を読むだけ(対戦の手番の判定に使う)。
+func last_pocketed_ids() -> Array[int]:
+	return _rules.pocketed_ids.duplicate()
+
+
+## まだブレイクを打っていないか。
+func is_break_pending() -> bool:
+	return _break_pending
+
+
+## 落ちた的球を台に戻す(対戦でファウル中に9番が落ちたとき)。フットスポットに置き、
+## 空いていなければフットスポットからフットレール側へ、さらに近くの空いた位置を探す。
+func respot_ball(ball_id: int) -> void:
+	var state: BallState = _physics.get_ball(ball_id)
+	if state == null:
+		return
+	var foot: Vector2 = TableGeometry.get_foot_spot()
+	var pos: Vector2 = foot
+	var step: float = state.radius * 0.5
+	var limit: float = TableGeometry.PLAYFIELD_SIZE.x - state.radius - RESPAWN_CLEARANCE
+	while not _is_position_free(pos, state.radius, ball_id) and pos.x + step <= limit:
+		pos.x += step
+	if not _is_position_free(pos, state.radius, ball_id):
+		pos = _find_free_position(foot, state.radius, ball_id)
+	state.position = pos
+	state.velocity = Vector2.ZERO
+	state.spin = Vector2.ZERO
+	state.side_spin = 0.0
+	state.height = 0.0
+	state.vertical_velocity = 0.0
+	state.is_pocketed = false
+
+
 ## 待っていたスクラッチの手球を戻す(cue_respawn_pending のときだけ)。戻したら true。
 func respawn_pending_cue_ball() -> bool:
 	if not cue_respawn_pending:
@@ -287,7 +320,12 @@ func _respawn_cue_ball() -> void:
 
 
 func _find_free_respawn_position(preferred: Vector2, cue_radius: float) -> Vector2:
-	if _is_position_free_for_cue(preferred, cue_radius):
+	return _find_free_position(preferred, cue_radius, 0)
+
+
+## preferred に近い、球 exclude_id を半径 radius で置ける空いた位置。
+func _find_free_position(preferred: Vector2, cue_radius: float, exclude_id: int) -> Vector2:
+	if _is_position_free(preferred, cue_radius, exclude_id):
 		return preferred
 
 	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
@@ -299,7 +337,7 @@ func _find_free_respawn_position(preferred: Vector2, cue_radius: float) -> Vecto
 		for k in range(angle_steps):
 			var angle: float = TAU * float(k) / float(angle_steps)
 			var candidate: Vector2 = preferred + Vector2.from_angle(angle) * r
-			if _is_position_free_for_cue(candidate, cue_radius):
+			if _is_position_free(candidate, cue_radius, exclude_id):
 				return candidate
 		r += step
 
@@ -312,7 +350,7 @@ func _find_free_respawn_position(preferred: Vector2, cue_radius: float) -> Vecto
 		var x: float = margin
 		while x <= size.x - margin:
 			var candidate: Vector2 = Vector2(x, y)
-			if _is_position_free_for_cue(candidate, cue_radius):
+			if _is_position_free(candidate, cue_radius, exclude_id):
 				var d2: float = candidate.distance_squared_to(preferred)
 				if d2 < best_dist_sq:
 					best_dist_sq = d2
@@ -323,12 +361,17 @@ func _find_free_respawn_position(preferred: Vector2, cue_radius: float) -> Vecto
 
 
 func _is_position_free_for_cue(pos: Vector2, cue_radius: float) -> bool:
+	return _is_position_free(pos, cue_radius, 0)
+
+
+## 球 exclude_id を pos に置いても、台の内側で、ほかの盤上の球と重ならないか。
+func _is_position_free(pos: Vector2, cue_radius: float, exclude_id: int) -> bool:
 	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
 	var margin: float = cue_radius + RESPAWN_CLEARANCE
 	if pos.x < margin or pos.x > size.x - margin or pos.y < margin or pos.y > size.y - margin:
 		return false
 	for state in ball_states:
-		if state.ball_id == 0 or state.is_pocketed:
+		if state.ball_id == exclude_id or state.is_pocketed:
 			continue
 		var min_dist: float = cue_radius + state.radius + RESPAWN_CLEARANCE
 		if pos.distance_squared_to(state.position) < min_dist * min_dist:

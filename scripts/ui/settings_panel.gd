@@ -7,6 +7,8 @@ extends ModalPanel
 ## (押すと move_cue_ball_requested を出し、UIController が画面を閉じて手球を動かせる状態にする)。
 
 signal move_cue_ball_requested
+## GAME タブの TITLE SCREEN を押した(UIController が画面を閉じてタイトル画面を出す)。
+signal title_requested
 
 const TEXT_COLOR: Color = Color(1, 0.92, 0.3, 1)
 const HINT_COLOR: Color = Color(0.75, 0.68, 0.2, 1)
@@ -108,6 +110,8 @@ func _build_pages() -> void:
 			Localization.NAMES,
 			func() -> int: return Localization.index_of(GameSettings.language),
 			func(v: int) -> void: GameSettings.language = Localization.LANGUAGES[v])
+	y = _add_action(_pages[0], y, "TITLE SCREEN", "BACK TO THE TITLE (PRACTICE / VS CPU).\nA MATCH IN PROGRESS IS ABANDONED.",
+			"OPEN", func() -> void: title_requested.emit())
 	# DISPLAY
 	y = 0.0
 	y = _add_switch(_pages[1], y, "AUTO OVERVIEW AFTER SHOT (3D)",
@@ -156,6 +160,21 @@ func _add_switch(page: Control, y: float, title: String, hint: String,
 	return _add_choice(page, y, title, hint, ["OFF", "ON"],
 			func() -> int: return 1 if getter.call() else 0,
 			func(v: int) -> void: setter.call(v == 1))
+
+
+## 押すと何かをする行(設定値は持たない)。
+func _add_action(page: Control, y: float, title: String, hint: String, button_text: String, action: Callable) -> float:
+	_add_label(page, Rect2(0.0, y, CONTROL_LEFT - 12.0, LINE_HEIGHT), title, TEXT_COLOR)
+	var button: Button = Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	_style_button(button)
+	button.position = Vector2(PAGE_WIDTH - BUTTON_WIDTH, y)
+	button.size = Vector2(BUTTON_WIDTH, LINE_HEIGHT)
+	button.text = button_text
+	page.add_child(button)
+	button.pressed.connect(action)
+	_add_hint(page, y + LINE_HEIGHT, hint)
+	return y + ROW_HEIGHT
 
 
 ## 押すたびに選択肢を順に切り替える行。
