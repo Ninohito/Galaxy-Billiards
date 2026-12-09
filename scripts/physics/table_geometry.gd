@@ -27,10 +27,10 @@ const CUE_LENGTH_INCHES: float = 58.0
 const JAW_RADIUS: float = 2.0 * WORLD_SCALE
 ## ジョーの面の長さ(ポケットの奥へ向かう)。
 const JAW_LENGTH: float = 14.0 * WORLD_SCALE
-## コーナー: 角からナックルの頂点までの、クッション面に沿った距離。口の広さは約1.9球分。
-const CORNER_MOUTH_OFFSET: float = 12.75 * WORLD_SCALE
-## サイド: ポケット中心からナックルの頂点までの、クッション面に沿った距離(口の半幅)。口の広さは約2.3球分。
-const SIDE_MOUTH_HALF: float = 10.8 * WORLD_SCALE
+## コーナー: 角からナックルの頂点までの、クッション面に沿った距離。口の広さは約1.7球分(ユーザー指示の案B。以前は 12.75 で約1.5球分)。
+const CORNER_MOUTH_OFFSET: float = 14.25 * WORLD_SCALE
+## サイド: ポケット中心からナックルの頂点までの、クッション面に沿った距離(口の半幅)。口の広さは約2.0球分(案B。以前は 10.8 で約1.8球分)。
+const SIDE_MOUTH_HALF: float = 12.2 * WORLD_SCALE
 ## クッション面とジョーの面がなす内角(ラジアン)。142° と 103°。
 const CORNER_JAW_INTERIOR_ANGLE: float = 2.4784
 const SIDE_JAW_INTERIOR_ANGLE: float = 1.7977
