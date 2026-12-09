@@ -7,7 +7,7 @@ extends SceneTree
 ## 実行: <Godot> --headless --path . -s res://tests/localization.gd
 
 ## 英語のまま残してよい語(キーの名前・単位・略語)。
-const ALLOWED: Array[String] = ["TAB", "ESC", "BKSP", "SHIFT", "BGM", "FPS", "LANGUAGE", "ENGLISH", "OFF"]
+const ALLOWED: Array[String] = ["TAB", "ESC", "BKSP", "SHIFT", "BGM", "FPS", "LANGUAGE", "ENGLISH", "OFF", "CPU"]
 
 var _problems: int = 0
 var _seen: Dictionary = {}
@@ -96,6 +96,31 @@ func _run() -> void:
 	await _frames(2)
 	_scan(dialog, "apply dialog")
 	dialog.close()
+
+	ui._exit_refrain()
+	await _frames(2)
+	# タイトル画面(仮)と AI 対戦の表示(手番・決着)
+	var title: TitleScreen = main.get_node("TitleScreen")
+	title.show_title()
+	await _frames(2)
+	_scan(title, "title")
+	title.call("_close")
+	var match_manager: MatchManager = main.get_node("MatchManager")
+	match_manager.start_vs_ai(AiPlayer.Level.NORMAL)
+	match_manager.foul_streaks[0] = 2
+	await _frames(3)
+	_scan(ui, "vs cpu: your turn")
+	match_manager.current = MatchManager.AI
+	match_manager.foul_streaks[1] = 1
+	await _frames(3)
+	_scan(ui, "vs cpu: cpu turn")
+	match_manager.set("rack_over", true)
+	match_manager.last_winner = MatchManager.AI
+	match_manager.last_rack_end = MatchManager.RackEnd.THREE_FOULS
+	await _frames(3)
+	_scan(ui, "vs cpu: rack over")
+	match_manager.start_practice()
+	await _frames(2)
 
 	# 英語へ戻す
 	GameSettings.language = "en"

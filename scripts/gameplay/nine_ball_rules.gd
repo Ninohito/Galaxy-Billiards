@@ -2,6 +2,7 @@ class_name NineBallRules
 extends RefCounted
 ## Rule Manager: 9ボールのルール判定のみを担当する(物理演算・UI表示は行わない)。
 ## Phase C 時点: ファーストタッチ判定(NO BALL CONTACT / WRONG FIRST CONTACT)とスクラッチ判定(SCRATCH)。
+## 対戦(MatchManager)用: ショットで落ちた的球の記録と、手番の結果(続けて打つ・交代・勝ち・9番を戻す)、3回続けてのファウル負け。
 
 enum FoulReason {
 	NO_BALL_CONTACT,
@@ -13,6 +14,13 @@ var target_ball_id: int = -1
 var first_contact_ball_id: int = -1
 var scratched: bool = false
 var last_fouls: Array[FoulReason] = []
+## このショットで落ちた的球(1〜9)の番号。落ちた順。
+var pocketed_ids: Array[int] = []
+
+## 続けてファウルするとそのラックは負けになる回数(ユーザー指示: 基本ルール + 3ファウル負け)。
+const FOULS_TO_LOSE: int = 3
+## 9ボールの9番。
+const NINE_BALL_ID: int = 9
 
 var _shot_in_progress: bool = false
 
@@ -57,6 +65,7 @@ func begin_shot(balls: Array[BallState]) -> void:
 	first_contact_ball_id = -1
 	scratched = false
 	last_fouls.clear()
+	pocketed_ids.clear()
 	_shot_in_progress = true
 
 
@@ -76,6 +85,8 @@ func on_ball_pocketed(ball_id: int) -> void:
 		return
 	if ball_id == 0:
 		scratched = true
+	elif not pocketed_ids.has(ball_id):
+		pocketed_ids.append(ball_id)
 
 
 ## 全ボール停止時にショット結果を確定し、発生したファウル一覧を返す。
@@ -103,4 +114,25 @@ func reset() -> void:
 	first_contact_ball_id = -1
 	scratched = false
 	last_fouls.clear()
+	pocketed_ids.clear()
 	_shot_in_progress = false
+
+
+## 対戦の手番の結果。fouls: そのショットのファウル、pocketed: そのショットで落ちた的球。
+## 返り値 {"win": 9番を正しく落とした(ブレイク・コンビネーションも含む),
+##   "continue": 同じ人が続けて打つ(ファウルなしで的球を1つ以上落とした。勝ったときも true),
+##   "respot_nine": ファウルで9番が落ちたので台に戻す}。
+## ファウルで落ちた9番以外の的球は戻さない(落ちたまま)。
+static func turn_result(fouls: Array[FoulReason], pocketed: Array[int]) -> Dictionary:
+	var legal: bool = fouls.is_empty()
+	var nine_down: bool = pocketed.has(NINE_BALL_ID)
+	return {
+		"win": legal and nine_down,
+		"continue": legal and not pocketed.is_empty(),
+		"respot_nine": not legal and nine_down,
+	}
+
+
+## 続けてのファウルの回数 streak で、そのラックが負けになるか。
+static func loses_by_fouls(streak: int) -> bool:
+	return streak >= FOULS_TO_LOSE

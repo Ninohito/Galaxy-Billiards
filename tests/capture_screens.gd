@@ -1,6 +1,7 @@
 extends SceneTree
 ## 画面の見た目を確かめるためのキャプチャ(ウィンドウを開いて実行する。--headless では描画されない)。
-## 3D表示・2D表示・SETTINGS を開いた画面、ブレイク後に REFRAIN に入った画面(軌跡)を build/screen_*.png に保存する。
+## 3D表示・2D表示・SETTINGS を開いた画面、ブレイク後に REFRAIN に入った画面(軌跡)、タイトル画面、
+## AI 対戦(AI が構えている画面・ラックの決着)を build/screen_*.png に保存する。
 ## 実行: <Godot> --path . -s res://tests/capture_screens.gd(日本語: 末尾に -- ja。build/screen_ja_*.png に保存。設定は保存しない)
 
 
@@ -104,6 +105,34 @@ func _run() -> void:
 	await _frames(10)
 	_save("refrain_advice")
 	(main.get_node("GameUI/RefrainPanel") as Node).call("close")
+	# タイトル画面(仮)・AI 対戦(AI が考えている間)・ラックの決着
+	var title: TitleScreen = main.get_node("TitleScreen")
+	title.show_title()
+	await _frames(10)
+	_save("title")
+	title.call("_close")
+	var match_manager: MatchManager = main.get_node("MatchManager")
+	view_mode.set_3d(true)
+	match_manager.start_vs_ai(AiPlayer.Level.NORMAL)
+	match_manager.current = MatchManager.AI
+	match_manager.foul_streaks[1] = 2
+	game.set("_break_pending", false)
+	game.ball_in_hand = false
+	var ai: AiPlayer = main.get_node("AiPlayer")
+	ai.think_seconds_range = Vector2(0.7, 0.7)
+	var waited: int = 0
+	while ai.phase != AiPlayer.Phase.AIMING and waited < 600:
+		await process_frame
+		waited += 1
+	await _frames(30)
+	_save("vs_cpu")
+	match_manager.ai_plays_both = false
+	match_manager.set("rack_over", true)
+	match_manager.last_winner = MatchManager.HUMAN
+	match_manager.scores = [3, 2]
+	await _frames(10)
+	_save("rack_won")
+	match_manager.start_practice()
 	GameSettings.language = saved_language
 	GameSettings.apply_engine()
 	quit()

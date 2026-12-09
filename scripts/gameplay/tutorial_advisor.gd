@@ -94,6 +94,11 @@ func _clear() -> void:
 
 
 func _on_pre_shot(snapshot: Dictionary, _data: ShotData) -> void:
+	# AI 対戦の AI のショットは見ない(案内はプレイヤーのショットだけ)
+	var match_manager: MatchManager = get_node_or_null("../MatchManager") as MatchManager
+	if match_manager != null and match_manager.is_ai_turn():
+		_pending = {}
+		return
 	if _refrain.mode_active:
 		return
 	_clear()

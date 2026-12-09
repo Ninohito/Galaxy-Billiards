@@ -47,6 +47,11 @@ extends CanvasLayer
 ##   キューは構えている間はワイヤーフレーム、SHOOT を押した後(ゲージ・ストローク中)は通常の表示。
 ##   ショットの後(ボールが動いている間)は自動で俯瞰になる(手前側の長レール沿いから台全体を映す)。SETTINGS でオン/オフ。
 ##
+## AI 対戦(MatchManager / AiPlayer): AI の番ではプレイヤーは打てない(照準・撞点・キュー・手球を動かす操作も効かない)。
+##   AI は aim_requested で構え(照準・撞点・キュー)を見せ、shot_requested でストロークを始めるよう頼む(打つのは Shot Controller)。
+##   プレイヤーの撞点・キューの角度・キューは、AI の番の間だけ預かって戻す。対戦中は R・MOVE CUE BALL・REFRAIN の APPLY は効かない。
+##   得点・手番・ラックの決着の表示は MatchHud。
+##
 ## 画面上部: 歯車ボタン = SETTINGS 画面、REFRAIN ボタン = REFRAIN 画面(中身は今後)。開いている間はゲームを一時停止。
 ##
 ## SPIN の矢印ボタン : 撞点の X・Y を SPIN_BUTTON_STEP ずつ増減(2D・3Dとも)。A / D キーで撞点の左右(SPIN_KEY_STEP)。
@@ -219,6 +224,12 @@ var _stroke: CueStrokeAnimator = CueStrokeAnimator.new()
 @onready var _tutorial: TutorialAdvisor = $"../TutorialAdvisor"
 @onready var _refrain_toolbar: RefrainToolbar = $RefrainToolbar
 @onready var _refrain_apply_dialog: RefrainApplyDialog = $RefrainApplyDialog
+@onready var _match: MatchManager = $"../MatchManager"
+@onready var _ai: AiPlayer = $"../AiPlayer"
+
+## AI の番の間、預かっているプレイヤーの撞点・キューの角度・キュー(空なら預かっていない)。
+var _human_ui: Dictionary = {}
+var _match_hud: MatchHud = null
 
 
 func _ready() -> void:
@@ -260,6 +271,14 @@ func _ready() -> void:
 	_refrain_toolbar.trails_toggled.connect(_refrain.set_trails_visible)
 	_build_refrain_halo()
 	_build_elevation_view()
+	_ai.aim_requested.connect(_on_ai_aim)
+	_ai.shot_requested.connect(_on_ai_shot)
+	_match.turn_changed.connect(_on_turn_changed)
+	_match.mode_changed.connect(func(_m: MatchManager.Mode) -> void: _restore_human_ui())
+	_match_hud = MatchHud.new()
+	$Layout.add_child(_match_hud)
+	_match_hud.setup(_match, _ai, $Layout/TitlePanel, next_rack)
+	_settings_panel.title_requested.connect(_on_title_requested)
 
 
 func _process(delta: float) -> void:
@@ -277,13 +296,15 @@ func _process(delta: float) -> void:
 	if _refrain.mode_active:
 		_refrain_toolbar.set_status(_refrain.position, _refrain.timeline.size(), _refrain.mode_index,
 				_refrain.replay_step, _refrain.attempts.size(), _refrain.can_back(), _refrain.can_forward(),
-				_refrain.can_apply() and not _stroke.is_active())
+				_refrain.can_apply() and not _stroke.is_active() and not _match.is_match())
 	_advance_cue_swap(delta)
 	if _return_to_play_cue and _can_change_cue():
 		_return_to_play_cue = false
 		set_cue_kind(CueType.Kind.PLAY)
 
-	var can_shoot: bool = _game.can_shoot()
+	var can_shoot: bool = _player_can_shoot()
+	# AI が構えている間も、キューは見せる(照準線などの案内は出さない)
+	var ai_aiming: bool = _match.is_ai_turn() and _game.can_shoot()
 	if _gauge.running and not can_shoot:
 		_cancel_charge()
 	# マウス照準が外から解除された場合(ウィンドウのフォーカスが外れた等)や、打てない状態になった場合は終える
@@ -302,13 +323,15 @@ func _process(delta: float) -> void:
 	var shift_overview_3d: bool = _view_mode.is_3d and shift_overview
 	_view3d.set_overview(_view_mode.is_3d and (shift_overview or _auto_overview), shift_overview)
 	_view3d.set_cue_camera(_view_mode.is_3d and mouse_aiming and GameSettings.cue_camera_assist)
-	# 3Dでショット中(ストローク〜ボールが止まるまで。設定でオン/オフ)と、Shift の俯瞰中は、2Dのマップ表示を隠す
-	_view_mode.set_map_suppressed(shift_overview_3d or
+	# 3Dでショット中(ストローク〜ボールが止まるまで。設定でオン/オフ)と、Shift の俯瞰中は、2Dのマップ表示を隠す。
+	# CPU の番(考える〜構え〜打った球が止まるまで)も隠す(ユーザー指示。設定によらない)
+	_view_mode.set_map_suppressed(shift_overview_3d or _match.is_ai_turn() or
 			(GameSettings.hide_map_during_shot and (_stroke.is_active() or _physics.is_any_moving())))
-	_update_cue_visual(can_shoot)
-	_spin_control.input_enabled = not _stroke.is_active()
+	_update_cue_visual(can_shoot or ai_aiming)
+	var spin_locked: bool = _stroke.is_active() or not _match.is_human_turn()
+	_spin_control.input_enabled = not spin_locked
 	for button in _spin_buttons:
-		button.disabled = _stroke.is_active()
+		button.disabled = spin_locked
 	var can_adjust: bool = _can_adjust_elevation()
 	_elevation_view.set_available(can_adjust)
 	for button in _elevation_buttons:
@@ -498,7 +521,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_view3d.zoom_camera(-1.0 if key.keycode in [KEY_MINUS, KEY_KP_SUBTRACT] else 1.0)
 		elif _view_mode.is_3d and key.keycode == KEY_C:
 			_view3d.reset_camera_orbit()
-		elif key.keycode == KEY_R and not _refrain.mode_active:  # REFRAIN 中は本番を守るため無効
+		elif key.keycode == KEY_R and not _refrain.mode_active and not _match.is_match():  # REFRAIN 中・対戦中は無効
 			_set_holding_cue(false)
 			_end_mouse_aim()
 			_cancel_charge()
@@ -638,7 +661,7 @@ func _build_elevation_view() -> void:
 
 ## キューの角度を変えられるか(矢印ボタン・W/S キー)。キュー操作モードでなくてもよい(SPIN の矢印と同じ)。
 func _can_adjust_elevation() -> bool:
-	return can_elevate_cue() and not _stroke.is_active() and not _gauge.running and _game.can_shoot()
+	return can_elevate_cue() and not _stroke.is_active() and not _gauge.running and _player_can_shoot()
 
 
 ## 矢印ボタン・W/S キーでキューの角度を step 度だけ変える。
@@ -661,7 +684,7 @@ func _pivot_offset(angle: float, offset: float, r: float) -> float:
 
 
 func _can_handle_cue() -> bool:
-	return mouse_aiming and not _stroke.is_active() and not _gauge.running and _game.can_shoot()
+	return mouse_aiming and not _stroke.is_active() and not _gauge.running and _player_can_shoot()
 
 
 ## 現在の設定から ShotData を作る。強さは、ゲージ中は現在値、それ以外は最後に打った値。
@@ -726,14 +749,14 @@ func _on_power_limit_dragged(value: float) -> void:
 
 
 func _can_change_cue() -> bool:
-	return not _gauge.running and not _stroke.is_active()
+	return not _gauge.running and not _stroke.is_active() and _match.is_human_turn()
 
 
 func _on_shoot_pressed() -> void:
 	if _gauge.running:
 		return  # 止める操作は _input で処理済み
 	# 本番の2D表示では打たない: 3Dに切り替えてからゲージを動かす
-	if not _view_mode.is_3d and not _can_cue_in_2d() and _game.can_shoot() and not _stroke.is_active():
+	if not _view_mode.is_3d and not _can_cue_in_2d() and _player_can_shoot() and not _stroke.is_active():
 		_view_mode.set_3d(true)
 	_start_charge()
 
@@ -748,7 +771,7 @@ func _can_cue_in_2d() -> bool:
 ## enter_cue_mode: 台の上のクリックなら、そのままキュー操作モードに入る(3Dで台をクリックしたときと同じ)。
 ## screen_pos: 操作した位置(画面座標)。台の外なら何もしない。
 func _switch_to_3d_cue(screen_pos: Vector2, enter_cue_mode: bool = true) -> void:
-	if _holding_cue or _stroke.is_active() or _gauge.running or not _game.can_shoot():
+	if _holding_cue or _stroke.is_active() or _gauge.running or not _player_can_shoot():
 		return
 	var local: Vector2 = _balls_layer.get_global_transform_with_canvas().affine_inverse() * screen_pos
 	if not _table_rect().has_point(local):
@@ -774,9 +797,14 @@ func _on_balls_reset() -> void:
 
 
 ## ブレイクキューを選んだ状態にする。animate = false なら持ち替えの演出なしで即座に替える(起動時)。
+## 撞点は中央に戻す(ユーザー指示: 前のラックでひねった撞点が残ると、BREAK キューのスクワート(最大3°)で
+## 照準線から外れ、ブレイクが割れにくくなるため)。AI の番の間に預かっているプレイヤーの撞点も中央にする。
 func _prepare_break(animate: bool) -> void:
 	_is_break_shot = true
 	_return_to_play_cue = false
+	_spin_control.set_spin(0.0, 0.0)
+	if not _human_ui.is_empty():
+		_human_ui["spin"] = Vector2.ZERO
 	for kind in CueType.ORDER:
 		_elevations[kind] = CueType.default_elevation(kind)
 	if animate:
@@ -815,7 +843,7 @@ func _handle_cue_ball_click(screen_pos: Vector2) -> bool:
 	if _game.cue_respawn_pending and not _physics.is_any_moving() and _is_cursor_on_table(screen_pos):
 		_game.respawn_pending_cue_ball()
 		return true
-	if not _game.ball_in_hand or not _game.can_shoot() or _stroke.is_active() or _gauge.running:
+	if not _game.ball_in_hand or not _player_can_shoot() or _stroke.is_active() or _gauge.running:
 		return false
 	if not _is_cursor_on_cue_ball(screen_pos):
 		return false
@@ -924,7 +952,8 @@ func _sync_refrain_panel() -> void:
 	var infos: Array[String] = []
 	for entry in _refrain.history:
 		infos.append(_describe_shot(entry))
-	var can_pick: bool = _refrain.mode_active or (not _physics.is_any_moving() and not _stroke.is_active())
+	var can_pick: bool = _refrain.mode_active or (not _physics.is_any_moving() and not _stroke.is_active()
+			and _match.is_human_turn())
 	_refrain_panel.set_entries(infos, can_pick)
 	_refrain_panel.set_advice(_tutorial.reasons, TutorialAdvisor.is_enabled())
 	_refrain_panel.set_mode(_refrain.mode_active, _refrain.mode_index)
@@ -994,7 +1023,7 @@ func _apply_shot_data(data: ShotData) -> void:
 
 ## REFRAIN モードに入る(モード中なら練習するショットを替える)。本番のボールが動いている間は入れない。
 func _enter_refrain(index: int) -> void:
-	if not _refrain.mode_active and (_physics.is_any_moving() or _stroke.is_active()):
+	if not _refrain.mode_active and (_physics.is_any_moving() or _stroke.is_active() or not _match.is_human_turn()):
 		return
 	_stop_for_refrain()
 	var live_ui: Dictionary = {
@@ -1085,6 +1114,8 @@ func _set_up_refrain_attempt(shot: Dictionary) -> void:
 
 ## APPLY ボタン: 確認の画面を出す(モード中に打ったショットの結果があるときだけ)。
 func _confirm_apply_refrain() -> void:
+	if _match.is_match():
+		return  # 対戦中は練習の結果を本番にしない
 	if not _refrain.can_apply() or _stroke.is_active():
 		return
 	var note: String = tr("THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS.")
@@ -1149,7 +1180,7 @@ func _open_panel(panel: ModalPanel) -> void:
 	_set_holding_cue(false)
 	_end_mouse_aim()
 	_cancel_charge()
-	_settings_panel.set_move_cue_ball_enabled(_game.can_shoot() and not _stroke.is_active())
+	_settings_panel.set_move_cue_ball_enabled(_game.can_shoot() and not _stroke.is_active() and not _match.is_match())
 	if panel == _refrain_panel:
 		_refrain_seen_serial = _tutorial.serial
 		_sync_refrain_panel()
@@ -1190,7 +1221,7 @@ func _toggle_mouse_aim() -> void:
 	if mouse_aiming:
 		_end_mouse_aim()
 		return
-	if _stroke.is_active() or _gauge.running or not _game.can_shoot():
+	if _stroke.is_active() or _gauge.running or not _player_can_shoot():
 		return
 	mouse_aiming = true
 	_orbiting = false
@@ -1210,7 +1241,7 @@ func _end_mouse_aim() -> void:
 
 ## ゲージを動かし始める。照準はこの間固定する。
 func _start_charge() -> void:
-	if _gauge.running or _stroke.is_active() or not _game.can_shoot():
+	if _gauge.running or _stroke.is_active() or not _player_can_shoot():
 		return
 	_end_mouse_aim()  # ゲージを止めるクリックのため、カーソルを戻す
 	_locked_before_charge = aim_locked
@@ -1299,7 +1330,7 @@ func _update_aim_from_mouse() -> void:
 
 ## screen_pos: クリックした位置(画面座標)。台の外なら何もしない。
 func _toggle_aim_lock(screen_pos: Vector2) -> void:
-	if _stroke.is_active() or not _game.can_shoot():
+	if _stroke.is_active() or not _player_can_shoot():
 		return
 	if not _table_rect().has_point(_balls_layer.get_global_transform_with_canvas().affine_inverse() * screen_pos):
 		return
@@ -1308,7 +1339,7 @@ func _toggle_aim_lock(screen_pos: Vector2) -> void:
 
 ## direction: -1 で反時計回り(画面上)、+1 で時計回り。ゲージ・ストローク中は固定。
 func _fine_adjust_aim(direction: float) -> void:
-	if aim_locked and not _gauge.running and not _stroke.is_active() and _game.can_shoot():
+	if aim_locked and not _gauge.running and not _stroke.is_active() and _player_can_shoot():
 		aim_direction = aim_direction.rotated(direction * AIM_FINE_STEP)
 
 
@@ -1317,9 +1348,13 @@ func _refresh_labels() -> void:
 	_update_aim_style()
 	if _stroke.is_active():
 		_aim_state_label.text = "STROKING"
+	elif _match.is_match() and _match.rack_over and not _refrain.mode_active:
+		_aim_state_label.text = "RACK OVER"
+	elif not _match.is_human_turn():
+		_aim_state_label.text = "CPU TURN"
 	elif _holding_cue:
 		_aim_state_label.text = "PLACING  CLICK: PLACE"
-	elif _game.ball_in_hand and _game.can_shoot() and not mouse_aiming:
+	elif _game.ball_in_hand and _player_can_shoot() and not mouse_aiming:
 		_aim_state_label.text = "IN HAND  CLICK CUE BALL"
 	elif _view_mode.is_3d:
 		_aim_state_label.text = (
@@ -1408,6 +1443,99 @@ func _setup_spin_buttons() -> void:
 
 
 func _on_spin_step(step: Vector2) -> void:
-	if _stroke.is_active():
+	if _stroke.is_active() or not _match.is_human_turn():
 		return
 	_spin_control.set_spin(clampf(spin_x + step.x, -1.0, 1.0), clampf(spin_y + step.y, -1.0, 1.0))
+
+
+# --- AI 対戦 -------------------------------------------------------------------------------------
+
+## プレイヤーが打てるか(ボールが止まっていて、AI の番でない)。
+func _player_can_shoot() -> bool:
+	return _game.can_shoot() and _match.is_human_turn()
+
+
+## 手番が替わった: AI の番になったらプレイヤーの撞点などを預かり、プレイヤーの番に戻ったら返す。
+func _on_turn_changed(player: int) -> void:
+	_set_holding_cue(false)
+	_end_mouse_aim()
+	_cancel_charge()
+	if player == MatchManager.AI and not _match.ai_plays_both:
+		if _human_ui.is_empty():
+			_human_ui = {
+				"spin": Vector2(spin_x, spin_y),
+				"elevations": _elevations.duplicate(),
+				"cue_kind": cue_kind,
+			}
+	else:
+		_restore_human_ui()
+
+
+func _restore_human_ui() -> void:
+	if _human_ui.is_empty():
+		return
+	var spin: Vector2 = _human_ui["spin"]
+	_spin_control.set_spin(spin.x, spin.y)
+	_elevations = (_human_ui["elevations"] as Dictionary).duplicate()
+	var kind: CueType.Kind = _human_ui["cue_kind"]
+	_human_ui = {}
+	if _game.is_break_pending():
+		kind = CueType.Kind.BREAK
+	elif kind == CueType.Kind.BREAK:
+		kind = CueType.Kind.PLAY
+	_is_break_shot = _game.is_break_pending()
+	_return_to_play_cue = false
+	_swap_cue_to(kind)
+
+
+## キューを持ち替える(手番によらない。AI の構え・手番の切り替え用)。
+func _swap_cue_to(kind: CueType.Kind) -> void:
+	if kind != cue_kind:
+		cue_kind = kind
+		_cue_swap_time = 0.0
+		cue_swapped.emit(kind)
+
+
+## AI が構えを見せる: 照準・撞点・キュー・キューの角度を合わせ、3Dの視点をキューの真後ろへ。
+func _on_ai_aim(data: ShotData) -> void:
+	_set_holding_cue(false)
+	_end_mouse_aim()
+	_cancel_charge()
+	aim_direction = data.aim_direction.normalized()
+	_spin_control.set_spin(data.spin_x, data.spin_y)
+	_swap_cue_to(data.cue_kind)
+	_elevations[data.cue_kind] = data.cue_elevation
+	_power_known = false
+	aim_locked = true
+	if _view_mode.is_3d:
+		_view3d.reset_camera_orbit()
+
+
+## AI が打つ: ストロークを始める(当たった瞬間に Shot Controller へ渡る)。
+func _on_ai_shot(data: ShotData) -> void:
+	if _stroke.is_active() or not _game.can_shoot():
+		return
+	var cue_ball: BallState = _physics.get_ball(0)
+	if cue_ball == null or cue_ball.is_pocketed:
+		return
+	power = data.power
+	_power_known = true
+	_clear_foul_banner()
+	_stroke.start(data, cue_ball.position)
+	_game.set_cue_animating(true)
+
+
+## SETTINGS の TITLE: 操作中のものを止め、REFRAIN モードなら抜けて、タイトル画面を出す。
+func _on_title_requested() -> void:
+	_settings_panel.close()
+	_exit_refrain()
+	_stop_for_refrain()
+	var title: TitleScreen = get_node_or_null("../TitleScreen") as TitleScreen
+	if title != null:
+		title.show_title()
+
+
+## 次のラックへ(MatchHud のクリック・Enter)。
+func next_rack() -> void:
+	_stop_for_refrain()
+	_match.next_rack()
