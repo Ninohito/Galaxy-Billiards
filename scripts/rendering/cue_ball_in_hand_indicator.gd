@@ -18,6 +18,8 @@ var _time: float = 0.0
 
 @onready var _game: GameManager = $"../../GameManager"
 @onready var _physics: BilliardPhysicsWorld = $"../../PhysicsWorld"
+## AI 対戦で CPU の番(CPU が手球を置く)なら出さない(読むだけ。台だけのシーンでは無い)。
+@onready var _match: MatchManager = get_node_or_null("../../MatchManager") as MatchManager
 
 
 ## 波紋の大きさ(球の半径の倍率)と不透明度の倍率。t: 経過時間(秒)。
@@ -39,7 +41,7 @@ func _process(delta: float) -> void:
 func _is_shown() -> bool:
 	var cue: BallState = _physics.get_ball(0)
 	return (_game.ball_in_hand and cue != null and not cue.is_pocketed
-			and not _physics.is_any_moving())
+			and not _physics.is_any_moving() and (_match == null or not _match.is_ai_turn()))
 
 
 func _draw() -> void:

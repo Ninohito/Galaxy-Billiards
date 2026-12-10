@@ -11,10 +11,11 @@ extends RefCounted
 ## 転がっている間: ROLLING_DECELERATION で一定に減速し、spin は velocity と同じに保つ。
 ## 横回転(BallState.side_spin)は、台との接点のこすれで SIDE_SPIN_DECELERATION ずつ一定に減る。
 ##   キューを水平に撞く限り、横回転は球の進む向きを変えない(曲がるのはクッションに当たったとき。CushionCollision)。
-##   球が止まった後も、横回転が残っていればその場で回り続ける。
+##   球が止まった後も、横回転が残っていればその場で回り続ける。その場の回転は SIDE_SPIN_IN_PLACE_SCALE 倍の速さで減る
+##   (ユーザー指示 A: 止まった球が回り終わるまで次を打てないので、待ちを短く。走っている間の横回転は変わらない)。
 
 ## 転がり摩擦の減速度(px/s^2)。暫定値(以前の DECELERATION と同じ)。
-const ROLLING_DECELERATION: float = 90.0 * TableGeometry.WORLD_SCALE
+const ROLLING_DECELERATION: float = 60.0 * TableGeometry.WORLD_SCALE
 ## 滑り摩擦の減速度(px/s^2)。暫定値。実物の滑り摩擦係数 0.2 前後を、この台の縮尺(半径6px)に合わせた値。
 const SLIDING_DECELERATION: float = 400.0 * TableGeometry.WORLD_SCALE
 ## 滑りによる回転の変化の倍率(中身の詰まった球: 1 / (2/5) = 5/2)。
@@ -23,11 +24,16 @@ const SPIN_RESPONSE: float = 2.5
 const STOP_SPEED: float = 5.0 * TableGeometry.WORLD_SCALE
 ## 横回転の減り方(赤道の表面の速さの減速度、px/s^2)。暫定値。最大の横回転(PLAY 125%)が約3秒で無くなる。
 const SIDE_SPIN_DECELERATION: float = 250.0 * TableGeometry.WORLD_SCALE
+## 止まってその場で回っている球の横回転の減り方の倍率。暫定値。以前は 1(最長約8秒待った)。
+const SIDE_SPIN_IN_PLACE_SCALE: float = 3.0
 
 
 static func apply(state: BallState, dt: float) -> void:
 	if state.side_spin != 0.0:
-		state.side_spin = move_toward(state.side_spin, 0.0, SIDE_SPIN_DECELERATION * dt)
+		var rate: float = SIDE_SPIN_DECELERATION
+		if state.velocity == Vector2.ZERO and state.spin == Vector2.ZERO:
+			rate *= SIDE_SPIN_IN_PLACE_SCALE
+		state.side_spin = move_toward(state.side_spin, 0.0, rate * dt)
 	var slip: Vector2 = state.velocity - state.spin
 	var slip_speed: float = slip.length()
 	var slip_change: float = (1.0 + SPIN_RESPONSE) * SLIDING_DECELERATION * dt

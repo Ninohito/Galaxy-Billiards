@@ -3,7 +3,9 @@ extends SceneTree
 ##  1) 手球と的球を台の上にランダムに置き(種は固定)、いちばんカットの小さいポケット(カット60°以内)の口の中央を
 ##     ゴーストボールで狙い、照準に誤差(正規分布、標準偏差 0° / 0.5° / 1°)を足して PLAY で撞く。
 ##     的球がどこかのポケットに落ちたら成功。カットの角度・ポケットの種類(コーナー / サイド)ごとにも出す。
-##  2) ブレイク: 手球の位置6通り × BREAK 160/180/200% × 照準5通り × 不揃いのラック4種で、落ちた的球の平均とスクラッチ。
+##  2) mouth sweep: 口へまっすぐ転がした的球(PLAY 60% の速さ)を横に 0.1px ずつずらし、入る幅を直径単位で出す
+##     (向き: 口に正面 0° から、クッション寄りへ 20/40/60°)。ツノの形の違いが細かく見える。
+##  3) ブレイク: 手球の位置6通り × BREAK 160/180/200% × 照準5通り × 不揃いのラック4種で、落ちた的球の平均とスクラッチ。
 ## 実行: <Godot> --headless --path . -s res://tests/pocket_rate.gd
 
 const SHOTS: int = 400
@@ -29,6 +31,7 @@ func _init() -> void:
 	for power in POWERS:
 		for noise in NOISE_DEG:
 			_run(setups, power, noise)
+	_mouth_sweep()
 	_breaks()
 	quit()
 
@@ -102,6 +105,31 @@ func _run(setups: Array[Dictionary], power: float, noise_deg: float) -> void:
 		var v: Array = by_kind[kind]
 		line += "  %s:%2d%%" % [kind, roundi(100.0 * v[0] / maxi(v[1], 1))]
 	print(line)
+
+
+func _mouth_sweep() -> void:
+	var d: float = TableGeometry.BALL_RADIUS * 2.0
+	var speed: float = ShotController.power_to_speed(0.6)
+	var step: float = 0.1 * TableGeometry.WORLD_SCALE
+	print("mouth sweep (width that drops, in ball diameters; approach angle from straight in):")
+	for idx in [0, 1]:
+		var p: PocketShape = _pockets[idx]
+		var line: String = "  %s:" % ("corner" if idx == 0 else "side  ")
+		for approach in [0.0, 20.0, 40.0, 60.0]:
+			var dir: Vector2 = p.outward.rotated(deg_to_rad(approach))
+			var made: int = 0
+			var off: float = -3.0 * d
+			while off <= 3.0 * d:
+				var ball: BallState = BallState.new(1, p.mouth_center - dir * (8.0 * d) + dir.orthogonal() * off)
+				var states: Array[BallState] = [ball]
+				_world.setup(states)
+				_world.set_ball_velocity(1, dir * speed, dir * speed)
+				_settle(120 * 8)
+				if ball.is_pocketed:
+					made += 1
+				off += step
+			line += "  %2d deg %.2f" % [roundi(approach), made * step / d]
+		print(line)
 
 
 func _breaks() -> void:

@@ -34,51 +34,7 @@ const COLORS: Dictionary = {
 	"bumper": Color("06070a"),
 }
 
-## キューの種類ごとに差し替える色(CueType.Kind -> 部位 -> 色)。書いていない部位は COLORS のまま。
-## PLAY : 元のデザイン(黒に青緑の模様。差し替えなし)。
-## BREAK: 黒を基調に、ところどころ金の装飾(先端の金具・継ぎ目・握りの模様・バットの輪)。白い硬い先端。
-## JUMP : 銀を基調に黒と青(銀のシャフト、黒い握りに青の模様)。
-const KIND_COLORS: Dictionary = {
-	CueType.Kind.PLAY: {},
-	CueType.Kind.BREAK: {
-		"tip": Color("ece6d6"),
-		"ferrule": Color("d9b04a"),
-		"ferrule_highlight": Color("fff0b0"),
-		"ferrule_seam": Color("3a2a08"),
-		"shaft_base": Color("08080a"),
-		"shaft_gloss": Color("26262c"),
-		"shaft_sheen": Color("4a4a54"),
-		"joint_ring": Color("e8c25a"),
-		"joint_seam": Color("2a1e06"),
-		"forearm": Color("060608"),
-		"grip_base": Color("040405"),
-		"grip_trim": Color("f2cc5c"),
-		"lattice_main": Color("c89a2e"),
-		"lattice_highlight": Color("ffe58a"),
-		"lattice_dark": Color("4a3608"),
-		"butt_sleeve": Color("08080a"),
-		"butt_ring": Color("e8c25a"),
-	},
-	CueType.Kind.JUMP: {
-		"tip": Color("1c2a44"),
-		"ferrule": Color("e6ecf4"),
-		"ferrule_highlight": Color("ffffff"),
-		"shaft_base": Color("8a94a4"),
-		"shaft_gloss": Color("b8c2d0"),
-		"shaft_sheen": Color("eef3fa"),
-		"joint_ring": Color("2a6cff"),
-		"joint_seam": Color("10141c"),
-		"forearm": Color("9aa4b4"),
-		"grip_base": Color("0c0e14"),
-		"grip_trim": Color("dfe6f0"),
-		"lattice_main": Color("2f7bff"),
-		"lattice_highlight": Color("8ec0ff"),
-		"lattice_dark": Color("123a8a"),
-		"butt_sleeve": Color("a8b2c0"),
-		"butt_ring": Color("2a6cff"),
-		"bumper": Color("0c0e14"),
-	},
-}
+## キューの種類ごとの色の差し替えは CueSpec.colors(CueType.spec)。書いていない部位は COLORS のまま。
 
 ## 全長に対する各部位の境界比率(0.0=先端 〜 1.0=バットエンド)。
 const PART_TIP_END: float = 0.007
@@ -119,7 +75,7 @@ var _beam_layer: CueDissolveBeam = null
 ## キューの種類 kind の部位別の色。
 static func colors_for(kind: CueType.Kind) -> Dictionary:
 	var colors: Dictionary = COLORS.duplicate()
-	colors.merge(KIND_COLORS.get(kind, {}), true)
+	colors.merge(CueType.spec(kind).colors, true)
 	return colors
 
 

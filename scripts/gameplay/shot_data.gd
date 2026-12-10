@@ -11,9 +11,10 @@ var spin_y: float = 0.0
 var cue_elevation: float = 0.0
 ## ショット強度の上限(2.0 = 200%)。1.0(100%)を超える分は、ブレイク向けの強打。
 const MAX_POWER: float = 2.0
-## 撞点 1.0 が、手球の中心から何ずれた位置か(半径に対する比)。暫定値。
-## 実際の球ではおよそ半径の0.5〜0.6倍を超えるとミスキューになる。3D表示と撞点の操作が共有する。
-const MAX_TIP_OFFSET_RATIO: float = 0.6
+## 撞点 1.0 が、手球の中心から何ずれた位置か(半径に対する比)= 撞点の限界。3D表示と撞点の操作が共有する。
+## 実際の球では半径の0.5倍(約14mm)を超えるとミスキューになる(Dr. Dave。実測の最大は約0.55倍)ので、0.5 にした
+## (ユーザー指示。以前は 0.6)。キューの回転の倍率(CueSpec.spin_scale / side_spin_scale)はこの上に掛かる。
+const MAX_TIP_OFFSET_RATIO: float = 0.5
 
 ## ショット強度。0.0〜MAX_POWER(1.0 = 100%)。
 var power: float = 0.0

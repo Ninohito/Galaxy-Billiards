@@ -133,7 +133,15 @@ func _spin_in_place() -> void:
 		steps += 1
 	var seconds: float = float(steps) / 120.0
 	print("spin in place from PLAY 125%% full english (%.0f px/s): stops after %.2f s" % [full, seconds])
-	_check(not _world.is_any_moving() and seconds > 1.0 and seconds < 5.0, "spin in place stops in 1-5 s")
+	_check(not _world.is_any_moving() and seconds > 0.8 and seconds < 2.5, "spin in place stops in 0.8-2.5 s")
+	# キューのデータの差し替え(カスタム・追加用)が効き、元に戻せること
+	var custom: CueSpec = CueType.spec(CueType.Kind.PLAY).duplicate() as CueSpec
+	custom.squirt_deg = 5.0
+	CueType.set_spec(CueType.Kind.PLAY, custom)
+	var swapped: bool = is_equal_approx(CueType.squirt_deg(CueType.Kind.PLAY), 5.0)
+	CueType.reset_specs()
+	_check(swapped and is_equal_approx(CueType.squirt_deg(CueType.Kind.PLAY), 1.5),
+			"a custom CueSpec replaces the cue's values and reset_specs restores them")
 	_check(cue.position == size * 0.5, "spinning in place does not move the ball")
 	_check((cue.orientation * Vector3.BACK).is_equal_approx(up_before), "spinning turns the ball only around the vertical axis")
 	_check(not cue.orientation.is_equal_approx(Basis.IDENTITY), "the ball pattern turned")
