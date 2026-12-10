@@ -1,4 +1,4 @@
-# バージョンのタグ(v0.1、v0.2.0 など)を push すると、その時点の Web 版・Mac 版・Windows 版を書き出して
+# バージョンのタグ(v0.1、v0.2.0、v1.0-demo など)を push すると、その時点の Web 版・Mac 版・Windows 版を書き出して
 # GitHub の Releases に添付する(後から古いバージョンをダウンロードして遊べるようにする)。
 #   git tag v0.1 && git push origin v0.1
 # Godot のバージョンは pages.yml と合わせる。
@@ -28,6 +28,8 @@ jobs:
       - name: Set version from tag
         run: |
           version="${GITHUB_REF_NAME#v}"
+          # アプリのバージョンは数字の部分だけ(v1.0-demo → 1.0)。Mac / Windows のバージョン欄は数字とドットが前提のため
+          version="${version%%-*}"
           echo "TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
           # Mac / Windows のアプリ情報にバージョンを入れる(リポジトリのファイルは変えない。この実行の中だけ)
           sed -i "s/^application\/short_version=\"\"/application\/short_version=\"${version}\"/; s/^application\/version=\"\"/application\/version=\"${version}\"/" export_presets.cfg
