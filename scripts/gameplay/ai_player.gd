@@ -17,33 +17,33 @@ const LEVEL_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 
 ## 強さの段階ごとの値。
 ##  aim_sd: 照準の誤差(度、正規分布の標準偏差)、power_sd: 強さの誤差(割合)
-##  pockets: 第1段階で試すポケットの数、refine_pockets: 第2段階で強さ・撞点を変えるポケットの数
-##  power_scales / spins: 第2段階の強さの倍率・撞点の縦
+##  pockets: やさしい順に入れてみるポケットの数の上限(確実に入るものが見つかれば残りは試さない)。refine_pockets は使っていない
+##  power_scales / spins: 次の位置を比べるときの強さの倍率・撞点の縦
 ##  position_weight: 次の位置をどれだけ重んじるか、safety_weight: 守りをどれだけ重んじるか
-##  always_safety: 入る候補があっても守りの候補も試す、safety_powers: 守りの強さ
-##  robust_checks / robust_deg: 点の高い候補をいくつ、照準を何度ずらして確かめるか
+##  safety_powers: 当てる候補(正面・薄め・クッション)の強さ
+##  robust_checks: 確かめる回数の上限(1回 = 照準を左右にずらして2本)、robust_deg: ずらす角度の最低(照準の誤差の2倍と大きいほう)
 ##  break_power: ブレイクの強さ、place_cue: 手球を動かせるとき置き場所を選ぶ
-##  rich_power_scales / rich_spins_y / rich_spins_x: 第3段階(次の位置が悪いときの豊かなショット)の強さの倍率・撞点の縦・横
+##  rich_power_scales / rich_spins_y / rich_spins_x: 豊かなショット(次の位置が悪いとき、どのポケットも1本目で入らないとき)の強さの倍率・撞点の縦・横
 ##    (rich_spins_y が空なら第3段階なし)
 ##  jump_pockets / jump_tries / jump_angles / jump_powers: 手前が塞がれたときジャンプで試すポケットの数・1つあたりの数・角度・強さ
 const PARAMS: Dictionary = {
 	Level.EASY: {
 		"aim_sd": 0.8, "power_sd": 0.05, "pockets": 2, "refine_pockets": 0, "power_scales": [], "spins": [],
-		"position_weight": 0.0, "safety_weight": 0.0, "always_safety": false, "safety_powers": [0.6, 0.9],
-		"robust_checks": 0, "robust_deg": 0.0, "break_power": 1.6, "place_cue": false,
+		"position_weight": 0.0, "safety_weight": 0.0, "safety_powers": [0.6, 0.9],
+		"robust_checks": 1, "robust_deg": 0.0, "break_power": 1.6, "place_cue": false,
 		"jump_pockets": 0, "jump_tries": 0, "jump_angles": [], "jump_powers": [],
 		"rich_power_scales": [], "rich_spins_y": [], "rich_spins_x": [],
 	},
 	Level.NORMAL: {
 		"aim_sd": 0.28, "power_sd": 0.025, "pockets": 4, "refine_pockets": 2, "power_scales": [0.8, 1.25],
-		"spins": [0.0, -0.6, 0.6], "position_weight": 0.7, "safety_weight": 0.6, "always_safety": false,
+		"spins": [0.0, -0.6, 0.6], "position_weight": 0.7, "safety_weight": 0.6,
 		"safety_powers": [0.5, 0.8], "robust_checks": 4, "robust_deg": 0.4, "break_power": 1.85, "place_cue": true,
 		"jump_pockets": 2, "jump_tries": 2, "jump_angles": [35.0, 45.0, 55.0, 65.0], "jump_powers": [1.4, 1.6, 1.8, 2.0],
 		"rich_power_scales": [0.9, 1.1], "rich_spins_y": [-0.3, 0.3, 0.85], "rich_spins_x": [-0.5, 0.0, 0.5],
 	},
 	Level.HARD: {
 		"aim_sd": 0.15, "power_sd": 0.015, "pockets": 5, "refine_pockets": 3, "power_scales": [0.75, 1.3],
-		"spins": [0.0, -0.7, 0.4, 0.85], "position_weight": 1.0, "safety_weight": 1.0, "always_safety": false,
+		"spins": [0.0, -0.7, 0.4, 0.85], "position_weight": 1.0, "safety_weight": 1.0,
 		"safety_powers": [0.45, 0.75], "robust_checks": 6, "robust_deg": 0.3, "break_power": 2.0, "place_cue": true,
 		"jump_pockets": 3, "jump_tries": 3, "jump_angles": [35.0, 45.0, 55.0, 65.0], "jump_powers": [1.3, 1.5, 1.7, 1.85, 2.0],
 		"rich_power_scales": [0.7, 1.0, 1.4], "rich_spins_y": [-0.85, -0.3, 0.3, 0.85], "rich_spins_x": [-0.6, 0.0, 0.6],
@@ -54,11 +54,18 @@ const PARAMS: Dictionary = {
 ## 考える時間(秒)の範囲(ユーザー指示: 5〜7秒)。毎回この範囲からランダムに決める。計算が速く終わっても、
 ## この時間までは考えているように見せる(計算がこれより長くかかれば、終わるまで待つ)。テストでは短くする。
 var think_seconds_range: Vector2 = Vector2(5.0, 7.0)
-## 考える時間の上限(秒、ユーザー指示: 合計で最長7秒)。計算が終わっていなくても、ここまでで最良のショットを打つ。
-var max_think_seconds: float = 7.0
-## 上限のこれだけ前(秒)になったら、残りの候補は捨てて確かめ(照準をずらした打ち直し)へ進む。
-## 確かめを飛ばすと、少しずれただけで外れる狙いを選びやすいため(Web は計算がネイティブの約10倍遅い)。
-const WRAP_UP_SECONDS: float = 1.5
+## 考える時間の上限(秒、ユーザー指示: 最長10秒)。計算が終わっていなくても、ここまでで最良のショットを打つ。
+var max_think_seconds: float = 10.0
+## 端末の速さに合わせる(ユーザー指示: 端末によって考える速さが違うので、十分な時間を見積もる)。
+## 考えている間に「1本試すのにかかった実際の時間(フレームの合間を含む)」を測り、残りの本数から終わる時刻を見積もる。
+##  - 上限までに終わらない見込みなら、1フレームに使う時間を THINK_BUDGET_MAX_USEC まで増やす(盤面は止まっているので描画が少し遅れてもよい)。
+##  - 確かめ(照準をずらした打ち直し)の見込みの時間 × WRAP_UP_MARGIN だけ上限より前に、残りの候補を捨てて確かめへ進む
+##    (確かめを飛ばすと、少しずれただけで当たらない狙いを選びやすいため)。
+const THINK_BUDGET_MAX_USEC: int = 25000
+const WRAP_UP_MARGIN: float = 1.4
+const WRAP_UP_MIN_SECONDS: float = 0.5
+## 見積もった、考え終わる時刻(秒。表示・テスト用)。
+var estimated_think_seconds: float = 0.0
 ## 構えを見せてから打つまで(秒)。
 const AIM_SECONDS: float = 0.9
 ## 1フレームに考えに使う時間(マイクロ秒)。考えている間は盤面が動かないので、描画は少し遅くなってもよい。
@@ -81,6 +88,8 @@ var _world: BilliardPhysicsWorld
 var _timer: float = 0.0
 var _think_usec: int = 0
 var _think_seconds: float = 0.0
+var _budget_usec: int = THINK_BUDGET_USEC
+var _wrap_up_at: float = 0.0
 var _planned: ShotData = null
 
 @onready var _game: GameManager = $"../GameManager"
@@ -114,10 +123,11 @@ func _process(delta: float) -> void:
 				_begin_turn()
 		Phase.THINKING:
 			_timer += delta
-			if _timer >= max_think_seconds - WRAP_UP_SECONDS:
+			_update_think_estimate()
+			if _timer >= _wrap_up_at:
 				_planner.wrap_up()
 			var t0: int = Time.get_ticks_usec()
-			var done: bool = _planner.advance(THINK_BUDGET_USEC)
+			var done: bool = _planner.advance(_budget_usec)
 			_think_usec += Time.get_ticks_usec() - t0
 			if (done and _timer >= _think_seconds) or _timer >= max_think_seconds:
 				_decide()
@@ -160,8 +170,25 @@ func _begin_turn() -> void:
 			_game.move_cue_ball(pos)
 	_planner.start(_game.ball_states, p)
 	_think_seconds = rng.randf_range(think_seconds_range.x, think_seconds_range.y)
+	_budget_usec = THINK_BUDGET_USEC
+	_wrap_up_at = max_think_seconds - WRAP_UP_MIN_SECONDS
+	estimated_think_seconds = _think_seconds
 	phase = Phase.THINKING
 	thinking_changed.emit(true)
+
+
+## 端末の速さから、考え終わる時刻・1フレームに使う時間・確かめへ進む時刻を見積もり直す。
+func _update_think_estimate() -> void:
+	var sims: int = _planner.result_count()
+	if sims < 2 or _timer <= 0.0:
+		return
+	var per_sim: float = _timer / float(sims)
+	var finish: float = _timer + float(_planner.estimate_remaining()) * per_sim
+	estimated_think_seconds = clampf(maxf(finish, _think_seconds), _think_seconds, max_think_seconds)
+	if finish > max_think_seconds * 0.8 and _budget_usec < THINK_BUDGET_MAX_USEC:
+		_budget_usec = mini(THINK_BUDGET_MAX_USEC, _budget_usec * 3 / 2)
+	var checks_time: float = float(_planner.check_estimate()) * per_sim * WRAP_UP_MARGIN
+	_wrap_up_at = max_think_seconds - clampf(checks_time, WRAP_UP_MIN_SECONDS, max_think_seconds * 0.5)
 
 
 func _decide() -> void:

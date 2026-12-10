@@ -414,8 +414,8 @@ msgstr "CPU が3回続けてファウル"
 msgid "YOU: 3 FOULS IN A ROW"
 msgstr "あなたが3回続けてファウル"
 
-msgid "CLICK / ENTER: NEXT RACK"
-msgstr "クリック / Enter: 次のラック"
+msgid "CLICK / ENTER: NEXT RACK  V: REVIEW"
+msgstr "クリック / Enter: 次のラック  V: 振り返り"
 
 msgid "CPU (%s)  THINKING..."
 msgstr "CPU(%s) 考え中..."
@@ -464,3 +464,138 @@ msgstr "開く"
 
 msgid "RACK OVER"
 msgstr "ラック終了"
+
+msgid "RACK REVIEW"
+msgstr "ラックの振り返り"
+
+msgid "REVIEW"
+msgstr "振り返り"
+
+msgid "ANALYZING... %d/%d"
+msgstr "分析中... %d/%d"
+
+msgid "NO BIG MISTAKES IN THIS RACK.\nNICE GAME!"
+msgstr "このラックに大きなミスはありませんでした。\nナイスゲーム!"
+
+msgid "SHOT %d  (YOUR SHOT %d)"
+msgstr "%d本目(あなたの%d本目)"
+
+msgid "NO BALL POCKETED"
+msgstr "落ちた的球なし"
+
+msgid "POCKETED %s"
+msgstr "%s番が落ちた"
+
+msgid "A LEGAL HIT ON THE %d WAS POSSIBLE"
+msgstr "%d番に正しく当てるショットがあった"
+
+msgid "THERE WAS A SHOT THAT HITS THE TARGET BALL FIRST.\nMAKE SURE OF THE HIT BEFORE TRYING TO POT."
+msgstr "狙う球に先に当てられるショットがありました。\n入れることより、まず確実に当てることを考えましょう。"
+
+msgid "THE %d COULD HAVE BEEN POTTED"
+msgstr "%d番は入れられた"
+
+msgid "A SHOT WITH A SURER LINE OR SPEED WAS AVAILABLE.\nCHECK THE CONTACT POINT AND THE POCKET LINE."
+msgstr "もっと確実な狙い・強さのショットがありました。\n当てる位置とポケットへの線を確かめましょう。"
+
+msgid "BETTER POSITION WAS POSSIBLE"
+msgstr "もっと良い位置に手球を止められた"
+
+msgid "THE BALL WENT IN, BUT THE NEXT SHOT WAS HARD.\nPLAN WHERE THE CUE BALL STOPS BEFORE YOU SHOOT."
+msgstr "入りましたが、次のショットが難しくなりました。\n打つ前に、手球をどこに止めるか決めましょう。"
+
+msgid "A BETTER SAFETY WAS POSSIBLE"
+msgstr "もっと良い守りがあった"
+
+msgid "THERE WAS NO EASY POT HERE.\nLEAVE THE CPU A HARDER SHOT INSTEAD."
+msgstr "ここは簡単に入るショットがありませんでした。\nCPU が狙いにくい位置に球を残しましょう。"
+
+msgid "YOUR SHOT"
+msgstr "あなたのショット"
+
+msgid "NO OTHER WAY FOUND"
+msgstr "別の打ち方は見つかりませんでした"
+
+msgid "THE RING IS WHERE YOUR CUE BALL HIT FIRST."
+msgstr "白い輪は、手球が最初に当たった位置です。"
+
+msgid "PICK ANOTHER WAY ABOVE TO COMPARE ITS PATH."
+msgstr "上のタブで別の打ち方を選ぶと、軌跡を比べられます。"
+
+msgid "%s %d%%  TIP X%s Y%s"
+msgstr "%s %d%%  撞点 X%s Y%s"
+
+msgid "ANGLE %d deg"
+msgstr "角度 %d度"
+
+msgid "SAME AIM AS YOURS"
+msgstr "照準はあなたと同じ"
+
+msgid "AIM %.1f deg RIGHT OF YOURS"
+msgstr "照準はあなたより右へ %.1f度"
+
+msgid "AIM %.1f deg LEFT OF YOURS"
+msgstr "照準はあなたより左へ %.1f度"
+
+msgid "POTS THE 9: YOU WIN THE RACK"
+msgstr "9番が入ってラックの勝ち"
+
+msgid "POTS THE %d.  NEXT SHOT: %s"
+msgstr "%d番が入る。次のショット: %s"
+
+msgid "HITS THE %d FIRST.  CPU'S NEXT SHOT: %s"
+msgstr "%d番に先に当たる。CPU の次のショット: %s"
+
+msgid "SIMPLE"
+msgstr "かんたん"
+
+msgid "MODERATE"
+msgstr "ふつう"
+
+msgid "TOUGH"
+msgstr "むずかしい"
+
+msgid "WORK BACK FROM THE CHANCE"
+msgstr "チャンスから逆算"
+
+msgid "TROUBLE SCAN"
+msgstr "トラブル・スキャン"
+
+msgid "ROOM FOR ERROR"
+msgstr "ゆとりのあるポジショニング"
+
+msgid "IMAGINE THE CONTACT POINT"
+msgstr "接点のイメージング"
+
+msgid "90-DEGREE LINE"
+msgstr "90度ベースのライン"
+
+msgid "A SHOT YOU CAN MAKE"
+msgstr "自分にできそうな動き"
+
+msgid "DECIDE FIRST WHERE THE NEXT SHOT IS EASY,\nTHEN CHOOSE THE SPEED AND SPIN THAT STOP THE CUE BALL THERE."
+msgstr "次のショットが入れやすい位置を先に決め、\nそこへ手球を止める強さと撞点を選びましょう。"
+
+msgid "WHEN NO POT IS SAFE, LOOK FOR THE TROUBLE FIRST\nAND LEAVE THE CPU BLOCKED OR FAR FROM ITS BALL."
+msgstr "安全に入るショットが無いときは、まず問題(トラブル)を探し、\nCPU の狙いを塞ぐか、狙う球から遠くに手球を残しましょう。"
+
+msgid "THIS SHOT STILL GOES IN WITH A SLIGHTLY OFF AIM.\nPLAY TO A WIDE AREA WHERE THE NEXT SHOT STAYS GOOD."
+msgstr "照準が少しずれても入るショットです。\n次のショットが悪くならない、広い場所へ手球を運びましょう。"
+
+msgid "CENTER TIP. PICTURE WHERE THE BALLS TOUCH (THE DOT)\nAND SEND THE CUE BALL TO THE RING."
+msgstr "撞点は中心。球どうしが当たる点(オレンジの点)を思い描き、\n白い輪の位置へ手球を送りましょう。"
+
+msgid "WITH LITTLE SPIN, THE CUE BALL LEAVES AT ABOUT 90 DEGREES\nTO THE OBJECT BALL'S PATH. USE THAT LINE AS THE BASE."
+msgstr "回転が少ないと、手球は的球の進む向きに対して約90度へ進みます。\nその線を基準に次の位置を考えましょう。"
+
+msgid "MODERATE SPEED AND LITTLE SPIN.\nA SURE, SIMPLE SHOT BEATS A FANCY ONE."
+msgstr "強さは控えめ、回転は少なめ。\n凝ったショットより、確実でやさしいショットを選びましょう。"
+
+msgid "TRY"
+msgstr "練習する"
+
+msgid "TRY: %s"
+msgstr "練習: %s"
+
+msgid "BACK TO REVIEW"
+msgstr "振り返りに戻る"

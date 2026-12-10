@@ -42,6 +42,8 @@ const TRAIL_MIN_STEP: float = 1.0 * TableGeometry.WORLD_SCALE
 ## 本番のショットの履歴(新しい順)。{ "snapshot", "data": ShotData, "trails", "fouls": Array }。
 var history: Array[Dictionary] = []
 var mode_active: bool = false
+## ラックの振り返りの TRY で入った(タイムラインは振り返りのショット1本から始まる。本番の履歴は使わない)。
+var review_mode: bool = false
 ## 今の盤面から打つショットが本番の何本前のショットか(1 = 1つ前)。練習のショットの上にいるときは 0。
 var mode_index: int = 0
 ## 軌跡を表示するか(モードのツールバーのトグル)。
@@ -154,6 +156,26 @@ func enter(index: int, live_ui: Dictionary) -> bool:
 	return true
 
 
+## ラックの振り返りの TRY: 記録したショット entry({"snapshot", "data", "trails", "fouls", "result"})の打つ前の盤面から
+## REFRAIN モードに入る。タイムラインはそのショット1本から始まる(本番の履歴は使わず、そのまま残す)。live_ui は enter と同じ。
+## モード中・本番のボールが動いている間は入れない(呼び出し側で確認する)。入ったら true。
+func enter_review(entry: Dictionary, live_ui: Dictionary) -> bool:
+	if mode_active or entry.is_empty():
+		return false
+	_live_snapshot = _game.capture_snapshot()
+	_live_ui = live_ui
+	mode_active = true
+	review_mode = true
+	timeline = [{"snapshot": entry["snapshot"], "data": entry["data"], "trails": entry["trails"],
+			"fouls": (entry["fouls"] as Array).duplicate(), "result": entry["result"], "live": true}]
+	_live_steps = 1
+	attempts = [timeline[0]]
+	replay_step = 0
+	_go_to(0, timeline[0]["trails"])
+	mode_changed.emit(true)
+	return true
+
+
 ## REFRAIN モードを抜けて、本番の盤面に戻す。預かっていた本番の UI の状態を返す(モード中でなければ空)。
 func exit() -> Dictionary:
 	if not mode_active:
@@ -257,6 +279,9 @@ func _node_snapshot(p: int) -> Dictionary:
 
 
 func _update_mode_index() -> void:
+	if review_mode:
+		mode_index = 0  # 振り返りのショットは本番の履歴の何本前でもない
+		return
 	mode_index = history.size() - position if position < _live_steps else 0
 
 
@@ -302,6 +327,7 @@ func _cancel_flight() -> void:
 
 func _leave_mode() -> void:
 	mode_active = false
+	review_mode = false
 	mode_index = 0
 	timeline = []
 	position = 0

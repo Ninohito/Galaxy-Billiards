@@ -63,6 +63,11 @@ func is_ai_turn() -> bool:
 
 
 ## プレイヤーが操作して打てる番か(練習・REFRAIN モード中は常に true)。
+## REFRAIN モード中か(ラックの振り返りの TRY で、決着の表示を隠すため)。
+func refrain_active() -> bool:
+	return _refrain.mode_active
+
+
 func is_human_turn() -> bool:
 	if not is_match() or _refrain.mode_active:
 		return true

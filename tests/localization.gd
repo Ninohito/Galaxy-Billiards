@@ -121,6 +121,35 @@ func _run() -> void:
 	_scan(ui, "vs cpu: rack over")
 	match_manager.start_practice()
 	await _frames(2)
+	# ラックの振り返り: 改善の種類・考え方の文をすべて出す(作ったショットで)
+	var review_panel: ReviewPanel = ui.get("_review_panel")
+	review_panel.open()
+	for kind in MatchReview.Kind.values():
+		var picks: Array[Dictionary] = []
+		var options: Array[Dictionary] = []
+		for pattern in MatchReview.Pattern.values():
+			var od: ShotData = ShotData.new()
+			od.aim_direction = Vector2.RIGHT.rotated(0.04)
+			od.power = 1.25
+			od.spin_x = -0.55
+			od.spin_y = -0.85
+			od.cue_elevation = 35.0
+			od.cue_kind = CueType.Kind.JUMP
+			options.append({"pattern": pattern, "data": od, "trails": {}, "contact": null, "contact_ball": -1,
+					"result": {"legal": true, "score": 140.0 if pattern != MatchReview.Pattern.TROUBLE else 20.0,
+					"quality": 0.2, "pocketed": [3]}})
+		var sd: ShotData = ShotData.new()
+		sd.aim_direction = Vector2.RIGHT
+		sd.power = 1.25
+		picks.append({"number": 12, "human": true, "snapshot": gm.capture_snapshot(), "data": sd,
+				"fouls": [NineBallRules.FoulReason.WRONG_FIRST_CONTACT, NineBallRules.FoulReason.SCRATCH],
+				"pocketed": [], "trails": {}, "analysis": {"kind": kind, "gap": 100.0, "options": options}})
+		review_panel.show_picks(picks)
+		for i in range(-1, options.size()):
+			review_panel.call("_select", i)
+			await process_frame
+			_scan(review_panel, "review kind %d option %d" % [kind, i])
+	review_panel.close()
 
 	# 英語へ戻す
 	GameSettings.language = "en"

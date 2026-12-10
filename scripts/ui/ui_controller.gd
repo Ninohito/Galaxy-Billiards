@@ -70,10 +70,10 @@ const MIN_AIM_DISTANCE: float = 4.0 * TableGeometry.WORLD_SCALE
 const AIM_FINE_STEP: float = 0.008727
 ## Alt(Option)を押している間の感度の倍率(Shift は俯瞰に使う)。
 const FINE_FACTOR: float = 0.25
-## SPIN の矢印ボタン1回あたりの撞点の増減。
-const SPIN_BUTTON_STEP: float = 0.1
-## A / D キー1回(押しっぱなしで連続)で動かす撞点の左右。Alt で1/4。
-const SPIN_KEY_STEP: float = 0.05
+## SPIN の矢印ボタン1回あたりの撞点の増減(ユーザー指示で細かく。以前は 0.1)。
+const SPIN_BUTTON_STEP: float = 0.05
+## A / D キー1回(押しっぱなしで連続)で動かす撞点の左右。Alt で1/4(ユーザー指示で細かく。以前は 0.05)。
+const SPIN_KEY_STEP: float = 0.025
 ## キュー操作モード中の AIM モジュールの色(緑の補色寄りのオレンジ)。
 const CUE_MODE_BG: Color = Color(0.33, 0.14, 0.03, 1.0)
 const CUE_MODE_BORDER: Color = Color(1.0, 0.6, 0.2, 1.0)
@@ -92,10 +92,10 @@ const PIVOT_PAN_SENSITIVITY: float = 0.0008
 const CUE_LOOK_KEY_STEP: float = 0.15
 ## 3Dキュー操作モード: マウス移動1pxあたりのキューの回転(ラジアン、約0.017度。以前の半分)。
 const CUE_AIM_SENSITIVITY: float = 0.0003
-## 3Dキュー操作モード: ドラッグ1pxあたりの撞点の移動量(撞点 -1〜1 に対して)。
-const CUE_SHIFT_SENSITIVITY: float = 0.004
-## 3Dキュー操作モード: マウスの上下移動1pxあたりの撞点Yの変化(ドラッグより控えめ。以前は CUE_SHIFT_SENSITIVITY と同じ)。
-const CUE_TIP_Y_SENSITIVITY: float = 0.0016
+## 3Dキュー操作モード: ドラッグ1pxあたりの撞点の移動量(撞点 -1〜1 に対して。ユーザー指示で細かく。以前は 0.004)。
+const CUE_SHIFT_SENSITIVITY: float = 0.0025
+## 3Dキュー操作モード: マウスの上下移動1pxあたりの撞点Yの変化(ドラッグより控えめ。ユーザー指示で細かく。以前は 0.0016)。
+const CUE_TIP_Y_SENSITIVITY: float = 0.001
 ## 3Dキュー操作モード: 中ボタンドラッグ1pxあたりの、支点まわりのキューの回転(ラジアン)。
 ## 手元が 1px あたり約0.025px(ゲーム内)動く量。支点が中央なので先端も同じだけ逆へ振れる。
 const CUE_PIVOT_SENSITIVITY: float = 0.00016
@@ -175,6 +175,8 @@ var _hold_mouse_start: Vector2 = Vector2.ZERO
 var _hold_offset: Variant = null
 ## 3D視点モードで中ボタンドラッグにより視点を回している最中か。
 var _orbiting: bool = false
+## Ctrl+左ドラッグ中(中ボタンドラッグとして扱う)。
+var _ctrl_drag: bool = false
 ## 3Dキュー操作モードで右ドラッグにより視点を動かしている最中か。
 var _looking: bool = false
 ## ショット後の自動俯瞰中か(ボールが止まって打てる状態に戻ると解除)。
@@ -230,6 +232,13 @@ var _stroke: CueStrokeAnimator = CueStrokeAnimator.new()
 ## AI の番の間、預かっているプレイヤーの撞点・キューの角度・キュー(空なら預かっていない)。
 var _human_ui: Dictionary = {}
 var _match_hud: MatchHud = null
+## ラックの振り返りの画面(AI 対戦の決着後。MatchHud の REVIEW から開く)。
+var _review_panel: ReviewPanel = null
+## 振り返りの TRY で練習している打ち方(null ならあなたのショットのまま)と、練習を抜けたら戻る振り返りのページ・タブ
+## (x < 0 なら戻らない)。
+var _try_data: ShotData = null
+var _review_return: Vector2i = Vector2i(-1, 0)
+@onready var _match_review: MatchReview = $"../MatchReview"
 
 
 func _ready() -> void:
@@ -277,7 +286,12 @@ func _ready() -> void:
 	_match.mode_changed.connect(func(_m: MatchManager.Mode) -> void: _restore_human_ui())
 	_match_hud = MatchHud.new()
 	$Layout.add_child(_match_hud)
-	_match_hud.setup(_match, _ai, $Layout/TitlePanel, next_rack)
+	_match_hud.setup(_match, _ai, $Layout/TitlePanel, next_rack, open_review)
+	_review_panel = (load("res://scenes/ui/review_panel.tscn") as PackedScene).instantiate() as ReviewPanel
+	add_child(_review_panel)
+	_review_panel.set_review(_match_review)
+	_review_panel.try_requested.connect(_on_review_try)
+	_match_hud.try_back_requested.connect(_exit_refrain)
 	_settings_panel.title_requested.connect(_on_title_requested)
 
 
@@ -338,6 +352,8 @@ func _process(delta: float) -> void:
 		button.disabled = not can_adjust
 	_shoot_button.disabled = not can_shoot
 	_cue_button.disabled = not _can_change_cue()
+	# AI 対戦中は REFRAIN を使わない(ユーザー指示: ラックの決着後の振り返りにする)
+	_refrain_button.disabled = _match.is_match() and not _refrain.mode_active
 	_shoot_button.text = "STOP" if _gauge.running else "SHOOT"
 	_refresh_labels()
 
@@ -382,15 +398,18 @@ func _input_3d(event: InputEvent) -> bool:
 		var rel: Vector2 = motion.screen_relative
 		var fine: float = FINE_FACTOR if motion.alt_pressed else 1.0
 		var overview: bool = motion.shift_pressed or Input.is_key_pressed(KEY_SHIFT)
+		# Ctrl+左ドラッグは中ボタンドラッグと同じ(ユーザー指示)
+		var middle_drag: bool = (motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE) != 0 \
+				or (_ctrl_drag and (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0)
 		# 俯瞰中の中ボタンドラッグは、キュー操作モードでも視点(台の周り)を回す
-		if overview and motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		if overview and middle_drag:
 			_view3d.orbit_camera(-rel.x * ORBIT_DRAG_SENSITIVITY * fine, rel.y * ORBIT_DRAG_SENSITIVITY * fine)
 			return true
 		if mouse_aiming:
 			if _looking and motion.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 				# 右ドラッグ: 視点を動かす(キューは動かさない)
 				_view3d.look_camera(-rel.x * ORBIT_DRAG_SENSITIVITY * fine, rel.y * ORBIT_DRAG_SENSITIVITY * fine)
-			elif motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			elif middle_drag:
 				_pivot_cue(-rel.x * CUE_PIVOT_SENSITIVITY * fine)
 				if can_elevate_cue():
 					_elevate_cue(-rel.y * CUE_ELEVATION_SENSITIVITY * fine)
@@ -437,6 +456,10 @@ func _input_3d(event: InputEvent) -> bool:
 
 	var button: InputEventMouseButton = event as InputEventMouseButton
 	if button != null and not button.pressed:
+		if button.button_index == MOUSE_BUTTON_LEFT and _ctrl_drag:
+			_ctrl_drag = false
+			_orbiting = false
+			return true
 		if button.button_index == MOUSE_BUTTON_MIDDLE:
 			_orbiting = false
 			_looking = false
@@ -516,7 +539,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_timeline_back()
 			else:
 				_open_panel(_refrain_panel)
-		elif _view_mode.is_3d and key.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]:
+		elif _view_mode.is_3d and key.keycode in [KEY_EQUAL, KEY_PLUS, KEY_SEMICOLON, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]:
 			# + / - : 拡大・縮小
 			_view3d.zoom_camera(-1.0 if key.keycode in [KEY_MINUS, KEY_KP_SUBTRACT] else 1.0)
 		elif _view_mode.is_3d and key.keycode == KEY_C:
@@ -540,6 +563,11 @@ func _unhandled_press_3d(mouse: InputEventMouseButton) -> void:
 	var factor: float = mouse.factor if mouse.factor > 0.0 else 1.0
 	match mouse.button_index:
 		MOUSE_BUTTON_LEFT:
+			if mouse.ctrl_pressed:
+				# Ctrl+左ドラッグ: 中ボタンドラッグと同じ(視点モードは視点を回す、キュー操作モードは支点まわり・キューの角度)
+				_ctrl_drag = true
+				_orbiting = not mouse_aiming
+				return
 			if not mouse_aiming:
 				if _handle_cue_ball_click(mouse.position):
 					return
@@ -555,13 +583,15 @@ func _unhandled_press_3d(mouse: InputEventMouseButton) -> void:
 			_looking = mouse_aiming
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			var wheel_dir: float = -1.0 if mouse.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
-			if mouse.ctrl_pressed or mouse.meta_pressed:
-				# Ctrl(Cmd)+ホイール: 拡大・縮小(上へ回すと拡大)
+			var shift_held: bool = Input.is_key_pressed(KEY_SHIFT)
+			if mouse.ctrl_pressed or mouse.meta_pressed or (not mouse_aiming and not shift_held):
+				# 拡大・縮小(上へ回すと拡大): 視点モードはホイールだけで(ユーザー指示)、キュー操作モードは Ctrl(Cmd)+ホイール。
+				# 視点の高さは ↑↓・中ボタンドラッグで変える
 				_view3d.zoom_camera(-wheel_dir * factor)
-			elif mouse_aiming and not Input.is_key_pressed(KEY_SHIFT):
+			elif mouse_aiming and not shift_held:
 				_fine_adjust_aim(wheel_dir)
 			else:
-				# ホイールを上へ回すと視点が高くなる
+				# 俯瞰中: ホイールを上へ回すと視点が高くなる
 				_view3d.orbit_camera(0.0, -wheel_dir * ORBIT_WHEEL_STEP * factor)
 		MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT:
 			if not mouse_aiming or Input.is_key_pressed(KEY_SHIFT):
@@ -793,6 +823,7 @@ func _on_spin_changed(x: float, y: float) -> void:
 
 ## ラックを組み直したとき(R キーなど): ブレイクの準備。
 func _on_balls_reset() -> void:
+	_review_return = Vector2i(-1, 0)
 	_prepare_break(true)
 
 
@@ -928,7 +959,7 @@ func _update_refrain_attention(delta: float) -> void:
 
 ## チュートリアルの案内で REFRAIN ボタンを明滅させるか(本番で、明滅させる案内が出ていて、その案内で REFRAIN をまだ開いていない)。
 func is_refrain_attention() -> bool:
-	return (not _refrain.mode_active and TutorialAdvisor.is_enabled() and _tutorial.should_blink()
+	return (not _refrain.mode_active and not _match.is_match() and TutorialAdvisor.is_enabled() and _tutorial.should_blink()
 			and _tutorial.serial != _refrain_seen_serial)
 
 
@@ -952,8 +983,9 @@ func _sync_refrain_panel() -> void:
 	var infos: Array[String] = []
 	for entry in _refrain.history:
 		infos.append(_describe_shot(entry))
-	var can_pick: bool = _refrain.mode_active or (not _physics.is_any_moving() and not _stroke.is_active()
-			and _match.is_human_turn())
+	# 振り返りの TRY の練習中は本番のショットを選べない(タイムラインは振り返りのショットから)
+	var can_pick: bool = not _refrain.review_mode and (_refrain.mode_active or (not _physics.is_any_moving()
+			and not _stroke.is_active() and _match.is_human_turn()))
 	_refrain_panel.set_entries(infos, can_pick)
 	_refrain_panel.set_advice(_tutorial.reasons, TutorialAdvisor.is_enabled())
 	_refrain_panel.set_mode(_refrain.mode_active, _refrain.mode_index)
@@ -1023,10 +1055,20 @@ func _apply_shot_data(data: ShotData) -> void:
 
 ## REFRAIN モードに入る(モード中なら練習するショットを替える)。本番のボールが動いている間は入れない。
 func _enter_refrain(index: int) -> void:
-	if not _refrain.mode_active and (_physics.is_any_moving() or _stroke.is_active() or not _match.is_human_turn()):
+	if _refrain.review_mode:
+		return
+	if not _refrain.mode_active and (_physics.is_any_moving() or _stroke.is_active() or not _match.is_human_turn()
+			or _match.is_match()):
 		return
 	_stop_for_refrain()
-	var live_ui: Dictionary = {
+	if not _refrain.enter(index, _live_ui_state()):
+		return
+	_sync_to_timeline(false)
+
+
+## REFRAIN に入るときに預ける本番の UI の状態(抜けると _exit_refrain で戻す)。
+func _live_ui_state() -> Dictionary:
+	return {
 		"aim": aim_direction,
 		"spin": Vector2(spin_x, spin_y),
 		"cue_kind": cue_kind,
@@ -1036,8 +1078,30 @@ func _enter_refrain(index: int) -> void:
 		"foul_visible": _foul_panel.visible,
 		"foul_text": _foul_label.text,
 	}
-	if not _refrain.enter(index, live_ui):
+
+
+## 振り返りの TRY: そのショットを打つ前の盤面から REFRAIN で練習する(ラックの決着後だけ)。option_index の打ち方の照準・撞点・
+## キューで始め(-1 ならあなたのショットのまま)、練習する打ち方を画面上に出す。EXIT REFRAIN で振り返りの同じページに戻る。
+func _on_review_try(shot: Dictionary, option_index: int) -> void:
+	if not (_match.is_match() and _match.rack_over) or _refrain.mode_active or _physics.is_any_moving():
 		return
+	var state: Vector2i = _review_panel.current_state()
+	_review_panel.close()
+	_stop_for_refrain()
+	var entry: Dictionary = {"snapshot": shot["snapshot"], "data": shot["data"], "trails": shot["trails"],
+			"fouls": shot["fouls"], "result": shot.get("result", shot["snapshot"])}
+	if not _refrain.enter_review(entry, _live_ui_state()):
+		return
+	var options: Array = (shot["analysis"] as Dictionary).get("options", [])
+	var name: String = tr("YOUR SHOT")
+	_try_data = null
+	var data: ShotData = shot["data"]
+	if option_index >= 0 and option_index < options.size():
+		_try_data = options[option_index]["data"]
+		data = _try_data
+		name = tr(ReviewPanel.pattern_texts(int(options[option_index]["pattern"]))[0])
+	_match_hud.set_try_hint("%s\n%s" % [tr("TRY: %s") % name, ReviewPanel.shot_numbers(data)])
+	_review_return = state
 	_sync_to_timeline(false)
 
 
@@ -1066,6 +1130,9 @@ func _sync_to_timeline(moved_forward: bool) -> void:
 	var next: Dictionary = info["next"]
 	var prev: Dictionary = info["prev"]
 	_set_up_refrain_attempt(next if not next.is_empty() else prev)
+	# 振り返りの TRY: 最初の盤面では、選んだ別の打ち方の照準・撞点・キューにする
+	if _refrain.review_mode and _refrain.position == 0 and _try_data != null:
+		_apply_shot_data(_try_data)
 	if next.is_empty():
 		_is_break_shot = false
 		# ブレイクの後の盤面なら、次は PLAY キュー
@@ -1162,10 +1229,25 @@ func _exit_refrain() -> void:
 	_foul_label.text = ui["foul_text"]
 	_foul_panel.visible = ui["foul_visible"]
 	_view3d.reset_camera_orbit()
+	_return_to_review()
+
+
+## 振り返りの TRY の練習を抜けたら、振り返りの同じページ・タブに戻る。
+func _return_to_review() -> void:
+	var state: Vector2i = _review_return
+	_review_return = Vector2i(-1, 0)
+	_try_data = null
+	_match_hud.set_try_hint("")
+	if state.x >= 0 and _match.is_match() and _match.rack_over:
+		_review_panel.restore_on_open(state)
+		open_review.call_deferred()
 
 
 ## REFRAIN モードのオン/オフで、REFRAIN ボタンを青くし、ツールバーを出す。
 func _on_refrain_mode_changed(active: bool) -> void:
+	if not active:
+		_try_data = null
+		_match_hud.set_try_hint("")
 	RefrainStyle.apply_button(_refrain_button, active)
 	_refrain_toolbar.visible = active
 	if active:
@@ -1175,8 +1257,11 @@ func _on_refrain_mode_changed(active: bool) -> void:
 
 ## SETTINGS / REFRAIN 画面を開く。操作中のキュー・ゲージは解除する(開いている間はゲームが止まる)。
 func _open_panel(panel: ModalPanel) -> void:
-	if _settings_panel.is_open() or _refrain_panel.is_open() or _refrain_apply_dialog.is_open():
+	if _settings_panel.is_open() or _refrain_panel.is_open() or _refrain_apply_dialog.is_open() \
+			or (_review_panel != null and _review_panel.is_open()):
 		return
+	if panel == _refrain_panel and _match.is_match():
+		return  # AI 対戦中は REFRAIN を使わない(振り返りはラックの決着後の REVIEW)
 	_set_holding_cue(false)
 	_end_mouse_aim()
 	_cancel_charge()
@@ -1533,6 +1618,12 @@ func _on_title_requested() -> void:
 	var title: TitleScreen = get_node_or_null("../TitleScreen") as TitleScreen
 	if title != null:
 		title.show_title()
+
+
+## ラックの振り返りを開く(MatchHud の REVIEW・V キー。ラックが決着しているときだけ)。
+func open_review() -> void:
+	if _match.is_match() and _match.rack_over:
+		_open_panel(_review_panel)
 
 
 ## 次のラックへ(MatchHud のクリック・Enter)。

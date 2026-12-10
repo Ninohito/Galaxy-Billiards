@@ -4,19 +4,21 @@ extends RefCounted
 ## 盤面を写した見えない物理世界(BilliardPhysicsWorld を別に1つ)で候補のショットを実際に打ってみて、結果に点を付けて選ぶ。
 ## 本番の物理・ルールには触れない(写した球だけを動かす)。ファウルの判定は Rule Manager と同じ考え(最初に当てた球・手球が落ちたか)で数える。
 ##
-## 候補(狙う球 = 盤上の最小番号の的球):
-##  1) 入れる: ポケットごとにゴーストボールで口の中央を狙う(途中が塞がれている・カット 80° 以上は外す)。
-##     まず「届くだけの強さ・撞点の中心」で各ポケットを試し、入ったポケットだけ強さと撞点の縦を変えて次の位置まで比べる。
-##     手球から的球までの間が塞がれているポケットは、ジャンプ(JUMP キューを立てる)で試す(強さの段階による)。
-##     跳ぶ軌道を式で求め、手前の球の上を越えて的球より手前に着く強さと角度だけを試す。
-##     それでも次の位置が悪い(入る候補の次の狙いやすさが RICH_QUALITY 未満)か、1つも入らなければ、
-##     さらに豊かなショットを試す(第3段階: 残りのポケット・細かい強さ・撞点の縦と横の組み合わせ。強さの段階による)。
-##  2) 守る(入る候補が無いとき・強さの段階による): 狙う球の正面・薄め・クッションに1回当てる狙い。
-##     それでもファウルしか無ければ、全周32方向に向きを変えて探す(クッションを経て当たる狙いを拾う)。
-##  3) 確かめ(強さの段階による): 点の高い候補をいくつか、照準を左右に少しずらして打ち直し、点を平均する
-##     (少しずれただけで外れる・ファウルになる狙いを避けるため)。
+## 考える順番(ユーザー指示: 考える時間を減らしつつ、ファウルをなるべく避け、やさしいショットを確実に入れる)。狙う球 = 盤上の最小番号の的球。
+##  1) やさしい順に入れてみる(EASY_POT): 途中が塞がれていないポケットを、ゴーストボールの幾何(カットの角度・距離)で
+##     やさしい順に並べ、届く強さ・撞点の中心で1本ずつ打ってみる。入ったらすぐ照準を左右にずらして2本打ち直す(確かめ)。
+##     ずらしても入れば「確実に入る」とみなし、残りのポケットは試さずに次へ(早く終わる)。
+##  2) 次の位置(POSITION): 確実に入るポケットだけで、撞点の縦と強さを変えて次の狙いやすさを比べる。
+##  3) 豊かなショット(RICH): それでも次の位置が悪い(狙いやすさ RICH_QUALITY 未満)ときだけ、撞点の縦横と強さの組み合わせを試す。
+##  4) 当てる(TOUCH): 確実に入るポケットが無いときだけ。狙う球の正面・薄め・クッションに1回、手前が塞がれていれば
+##     ジャンプ(正面に当てる・ポケットを狙う)、届かなかったポケットは強めにもう一度。
+##  5) 全周(RESCUE): それでも正しく当たるショットが無ければ、全周32方向。
+##  6) 確かめ(VERIFY): 選ぶ候補がまだ確かめていなければ確かめ、ずらすとファウルになるなら次の候補を確かめる
+##     (params["robust_checks"] 回まで)。
+## 選び方(タッチ優先): 確かめてもファウルにならない > 確かめていない正しいショット > ファウル、の段階で分け、
+##   同じ段階の中で点の高いものを選ぶ。確かめのずらし幅は照準の誤差の2倍か robust_deg の大きいほう。
 ## 点: ファウル -100(9番も落ちたらさらに -30)、9番を正しく落とせば 1000、的球を落とせば 100 + 次の位置の良さ、
-##   落とさずファウルもしなければ「相手が狙いにくいほど」高い点(守り)。
+##   落とさずファウルもしなければ「相手が狙いにくいほど」高い点(守り)。確かめは点を平均する。
 ## advance(予算) を何度も呼んで少しずつ進める(1フレームに使う時間を抑えるため。ブラウザの GDScript は遅い)。
 
 ## 1回のシミュレーションで進める最大の時間(秒)。止まらないときはここで打ち切る(その時点の位置で評価する)。
@@ -30,33 +32,40 @@ const JUMP_PENALTY: float = 10.0
 ## 強さの範囲(PLAY キュー)。
 const MIN_POWER: float = 0.25
 const MAX_POWER: float = 1.25
-## 第3段階(豊かなショット)を試すかの目安: 入る候補のうち最良の次の狙いやすさ(0〜1)がこれ未満なら試す。
+## 点がこれ以下ならファウル(ファウルは -100 / -130、正しいショットは 0 以上、ジャンプでも -10)。
+const FOUL_SCORE_LIMIT: float = -50.0
+## 点がこれ以上なら的球が落ちた(落とすと 100 以上、落とさない守りは 30 以下)。
+const POT_SCORE_LIMIT: float = 90.0
+## 豊かなショットを試すかの目安: 入るショットの次の狙いやすさ(0〜1)がこれ未満なら試す。
 const RICH_QUALITY: float = 0.5
-## 第3段階で強さ・撞点を変えるポケットの数の上限。
+## 豊かなショットで強さ・撞点を変えるポケットの数の上限。
 const RICH_MAX_POCKETS: int = 2
+## 全周に探すときの向きの数。
+const RESCUE_DIRECTIONS: int = 32
+
+enum Stage { EASY_POT, POSITION, RICH, TOUCH, RESCUE, VERIFY }
 
 var params: Dictionary = {}
 var target_id: int = -1
+## 今の段階(テスト・表示用)。
+var stage: Stage = Stage.EASY_POT
 
 var _world: BilliardPhysicsWorld
 var _rng: RandomNumberGenerator
 var _base: Array[BallState] = []
 var _pockets: Array[PocketShape] = []
-## 試す候補(先頭から順に)。各項目 {"data": ShotData, "kind": "pot" / "safety", "pocket": int}。
+## 試す候補(先頭から順に)。各項目 {"data": ShotData, "kind": "pot" / "safety" / "check", "pocket": int}。
 var _queue: Array[Dictionary] = []
-## 試した結果。各項目は候補に "score" などを足したもの。
+## 試した結果。各項目は候補に "score" などを足したもの。確かめた分は "checks"(点の配列)。
 var _results: Array[Dictionary] = []
-## 第2段階(入ったポケットの強さ・撞点の変化)を作ったか。
-var _refined: bool = false
-## 第3段階(豊かなショット)を作ったか。
-var _rich_added: bool = false
+## 確実に入る(確かめても入った)最良の結果の番号。無ければ -1。
+var _secured: int = -1
+## VERIFY で確かめた回数。
+var _verifications: int = 0
+## 確実に入るポケットが無かったので、当てる候補も試すか。
+var _need_touch: bool = false
 ## 直前に点を付けたショットの、次の狙いやすさ(_score が入れる)。
 var _last_quality: float = 0.0
-var _safeties_added: bool = false
-var _checks_added: bool = false
-var _rescue_added: bool = false
-## 全周に探すときの向きの数。
-const RESCUE_DIRECTIONS: int = 32
 ## シミュレーション中の候補と状態。
 var _current: Dictionary = {}
 var _sim_balls: Array[BallState] = []
@@ -64,7 +73,8 @@ var _sim_steps: int = 0
 var _first_contact: int = -1
 var _pocketed: Array[int] = []
 var _done: bool = true
-
+## start_single で、渡したショットを1本だけ打って点を付ける(振り返りで、プレイヤーのショットの点を求める)。
+var _single: bool = false
 
 func _init(world: BilliardPhysicsWorld, rng: RandomNumberGenerator) -> void:
 	_world = world
@@ -73,6 +83,9 @@ func _init(world: BilliardPhysicsWorld, rng: RandomNumberGenerator) -> void:
 	_world.set_process(false)
 	_world.balls_collided.connect(_on_collided)
 	_world.ball_pocketed.connect(_on_pocketed)
+
+
+## 考え始める。balls: 今の盤面(写して使う。元は変えない)、p: 強さの段階ごとの値(AiPlayer.PARAMS)。
 
 
 ## 考え始める。balls: 今の盤面(写して使う。元は変えない)、p: 強さの段階ごとの値(AiPlayer.PARAMS)。
@@ -87,18 +100,26 @@ func start(balls: Array[BallState], p: Dictionary) -> void:
 	_queue.clear()
 	_results.clear()
 	_current = {}
-	_refined = false
-	_rich_added = false
-	_safeties_added = false
-	_checks_added = false
-	_rescue_added = false
+	_secured = -1
+	_verifications = 0
+	_need_touch = false
+	_single = false
 	_done = false
+	stage = Stage.EASY_POT
 	if target_id < 0 or _cue() == null:
 		_done = true
 		return
-	_queue.append_array(_pot_candidates())
-	if _queue.is_empty() or bool(params["always_safety"]):
-		_add_safeties()
+	_queue.append_array(_easy_pot_candidates())
+
+
+## data のショットだけを盤面 balls で打ってみて、ほかの候補と同じ点を付ける(best_result で受け取る)。
+## 振り返り(MatchReview)で、プレイヤーが実際に打ったショットと AI の考える最良のショットを比べるため。
+func start_single(balls: Array[BallState], p: Dictionary, data: ShotData) -> void:
+	start(balls, p)
+	_queue.clear()
+	_single = true
+	if not _done:
+		_queue.append({"data": data, "kind": "actual", "pocket": -1})
 
 
 func is_done() -> bool:
@@ -124,18 +145,49 @@ func advance(budget_usec: int) -> bool:
 	return _done
 
 
-## 時間が無くなってきた: まだ試していない候補を捨て、確かめ(照準をずらした打ち直し)へ進む。何度呼んでもよい。
+## これから試す見込みの本数(端末の速さから考える時間を見積もるため)。豊かなショット・当てる候補は要るときだけなので少なめに数える。
+func estimate_remaining() -> int:
+	if _done:
+		return 0
+	var n: int = _queue.size() + (0 if _current.is_empty() else 1)
+	if stage == Stage.EASY_POT:
+		n += _refine_count() + _rich_count() / 2
+	elif stage == Stage.POSITION:
+		n += _rich_count() / 2
+	if stage != Stage.VERIFY:
+		n += check_estimate()
+	return n
+
+
+## 確かめ(照準をずらした打ち直し)の本数の見込み(多くは1〜2回で決まる)。
+func check_estimate() -> int:
+	return 0 if int(params.get("robust_checks", 0)) <= 0 else 4
+
+
+func _refine_count() -> int:
+	return (1 + (params["power_scales"] as Array).size()) * maxi((params["spins"] as Array).size(), 1) - 1
+
+
+func _rich_count() -> int:
+	return mini(RICH_MAX_POCKETS, 1) * (params.get("rich_power_scales", []) as Array).size() \
+			* (params.get("rich_spins_y", []) as Array).size() * maxi((params.get("rich_spins_x", []) as Array).size(), 1)
+
+
+## 時間が無くなってきた: まだ試していない候補を捨てて確かめへ進む(正しく当たるショットがまだ無ければ当てる候補へ)。何度呼んでもよい。
 func wrap_up() -> void:
-	if _done or _checks_added:
+	if _done or stage == Stage.VERIFY:
+		return
+	if _has_legal() or stage == Stage.TOUCH or stage == Stage.RESCUE:
+		if stage == Stage.TOUCH and not _has_legal():
+			return  # 当てる候補を試し終えるまで待つ(ファウルを選ばないように)
+		_queue = _queue.filter(func(c: Dictionary) -> bool: return c["kind"] == "check")
+		stage = Stage.VERIFY
 		return
 	_queue.clear()
-	_refined = true
-	_rich_added = true
-	_safeties_added = true
-	_rescue_added = true
+	stage = Stage.TOUCH
+	_queue.append_array(_touch_candidates())
 
 
-## いちばん点の高いショット(照準の誤差は入れていない)。候補が無ければ null。
 func best() -> ShotData:
 	var top: Dictionary = _best_result()
 	return null if top.is_empty() else top["data"]
@@ -144,6 +196,11 @@ func best() -> ShotData:
 ## いちばん点の高い候補の結果(テスト・表示用)。
 func best_result() -> Dictionary:
 	return _best_result()
+
+
+## 試した候補の結果すべて(振り返りで別の打ち方を選ぶため。変えないこと)。
+func results() -> Array[Dictionary]:
+	return _results
 
 
 ## 試した候補の数(確かめの打ち直しを含む)。
@@ -157,9 +214,27 @@ func result_count() -> int:
 func _best_result() -> Dictionary:
 	var top: Dictionary = {}
 	for r in _results:
-		if top.is_empty() or effective_score(r) > effective_score(top):
+		if top.is_empty():
+			top = r
+			continue
+		var rank: int = touch_rank(r)
+		var top_rank: int = touch_rank(top)
+		if rank > top_rank or (rank == top_rank and effective_score(r) > effective_score(top)):
 			top = r
 	return top
+
+
+## タッチ優先の段階: 2 = 確かめでずらしても正しく当たった、1 = 正しく当たった(確かめていない)、0 = それ以外。
+static func touch_rank(r: Dictionary) -> int:
+	if not bool(r["legal"]):
+		return 0
+	var checks: Array = r.get("checks", [])
+	if checks.is_empty():
+		return 1
+	for c in checks:
+		if float(c) <= FOUL_SCORE_LIMIT:
+			return 0
+	return 2
 
 
 ## 候補の点。照準をずらして確かめた分があれば平均する。
@@ -172,124 +247,224 @@ static func effective_score(r: Dictionary) -> float:
 
 
 func _next_stage() -> void:
-	if not _refined:
-		_refined = true
-		_queue.append_array(_refine_candidates())
-		if not _queue.is_empty():
-			return
-	if not _rich_added:
-		_rich_added = true
-		if _needs_rich():
-			_queue.append_array(_rich_candidates())
-			if not _queue.is_empty():
-				return
-	var top: Dictionary = _best_result()
-	if not _safeties_added and (top.is_empty() or float(top["score"]) < 100.0):
-		_add_safeties()
-		if not _queue.is_empty():
-			return
-	top = _best_result()
-	if not _rescue_added and (top.is_empty() or not bool(top["legal"])):
-		_rescue_added = true
-		var cue: BallState = _cue()
-		var to_obj: Vector2 = _ball(target_id).position - cue.position
-		for i in range(RESCUE_DIRECTIONS):
-			var aim: Vector2 = to_obj.normalized().rotated(TAU * (float(i) + 0.5) / float(RESCUE_DIRECTIONS))
-			_queue.append(_candidate(aim, 0.9, 0.0, "safety", -1))
+	if _single:
+		_done = true
 		return
-	if not _checks_added:
-		_checks_added = true
-		_queue.append_array(_check_candidates())
-		if not _queue.is_empty():
-			return
-	_done = true
+	match stage:
+		Stage.EASY_POT:
+			if _secured < 0:
+				# 確実に入るポケットは無いが、ずらしてもファウルにならず片側では入る「ほぼ入る」ポケットがあれば、
+				# それで次の位置も比べる(その後、当てる候補も試す)
+				_need_touch = true
+				_secured = _probable_pot()
+			if _secured >= 0:
+				stage = Stage.POSITION
+				_queue.append_array(_refine_candidates())
+			else:
+				stage = Stage.TOUCH
+				_queue.append_array(_touch_candidates())
+		Stage.POSITION:
+			if _needs_rich():
+				stage = Stage.RICH
+				_queue.append_array(_rich_candidates())
+			else:
+				_after_position()
+		Stage.RICH:
+			_after_position()
+		Stage.TOUCH:
+			if _has_legal():
+				stage = Stage.VERIFY
+			else:
+				stage = Stage.RESCUE
+				_queue.append_array(_rescue_candidates())
+		Stage.RESCUE:
+			stage = Stage.VERIFY
+		Stage.VERIFY:
+			var next: int = _next_to_verify()
+			if next >= 0 and _verifications < int(params.get("robust_checks", 0)):
+				_verifications += 1
+				_queue.append_array(_checks_for(next))
+			else:
+				_done = true
 
 
-## 確かめの候補: 点の高い順に params["robust_checks"] 個、照準を ±params["robust_deg"] 度ずらして。
-func _check_candidates() -> Array[Dictionary]:
+## 全周(正しく当たるショットがまだ無いとき): クッション1回の当て先を左右にずらしたもの、クッション2回、
+## ジャンプの全部の組み合わせ(浮いたまま当てるものも)、最後に全周 RESCUE_DIRECTIONS 方向。
+func _rescue_candidates() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var count: int = int(params["robust_checks"])
-	if count <= 0:
+	var cue: BallState = _cue()
+	var obj: BallState = _ball(target_id)
+	var r: float = TableGeometry.BALL_RADIUS
+	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
+	var to_obj: Vector2 = obj.position - cue.position
+	if to_obj.length() < 0.001:
 		return out
-	var order: Array[int] = []
-	for i in range(_results.size()):
-		order.append(i)
-	order.sort_custom(func(a: int, b: int) -> bool: return float(_results[a]["score"]) > float(_results[b]["score"]))
-	var offset: float = deg_to_rad(float(params["robust_deg"]))
-	for i in order.slice(0, count):
-		var r: Dictionary = _results[i]
-		r["checks"] = []
-		var d: ShotData = r["data"]
-		for sign in [-1.0, 1.0]:
-			var c: Dictionary = _candidate(d.aim_direction.rotated(offset * sign), d.power, d.spin_y, "check", int(r["pocket"]),
-					d.cue_kind, d.cue_elevation, d.spin_x)
-			c["parent"] = i
-			out.append(c)
+	var side: Vector2 = to_obj.orthogonal().normalized()
+	var xs: Array[float] = [2.0 * r - obj.position.x, 2.0 * (size.x - r) - obj.position.x]
+	var ys: Array[float] = [2.0 * r - obj.position.y, 2.0 * (size.y - r) - obj.position.y]
+	var mirrors: Array[Vector2] = [Vector2(xs[0], obj.position.y), Vector2(xs[1], obj.position.y),
+			Vector2(obj.position.x, ys[0]), Vector2(obj.position.x, ys[1])]
+	for m in mirrors:
+		for offset in [-0.7, -0.35, 0.35, 0.7]:
+			for power in [0.7, 1.0]:
+				out.append(_candidate((m + side * r * float(offset) - cue.position).normalized(), float(power), 0.0, "safety", -1))
+	for x in xs:
+		for y in ys:
+			for offset in [-0.5, 0.0, 0.5]:
+				out.append(_candidate((Vector2(x, y) + side * r * float(offset) - cue.position).normalized(), 1.1, 0.0, "safety", -1))
+	var contact: Vector2 = obj.position - to_obj.normalized() * r * 2.0
+	out.append_array(_jump_candidates(cue.position, contact, [0, obj.ball_id], "safety", -1, 99))
+	for i in range(RESCUE_DIRECTIONS):
+		var aim: Vector2 = to_obj.normalized().rotated(TAU * (float(i) + 0.5) / float(RESCUE_DIRECTIONS))
+		out.append(_candidate(aim, 0.9, 0.0, "safety", -1))
 	return out
+
+
+## 次の位置・豊かなショットの後: 確実に入るポケットでなければ当てる候補も試す。
+func _after_position() -> void:
+	if _need_touch:
+		stage = Stage.TOUCH
+		_queue.append_array(_touch_candidates())
+	else:
+		stage = Stage.VERIFY
+
+
+## ほぼ入るポケット: 入って、確かめでファウルにならず、片側以上で入った結果のうち点の最も高いもの。無ければ -1。
+func _probable_pot() -> int:
+	var best_index: int = -1
+	for i in range(_results.size()):
+		var r: Dictionary = _results[i]
+		if r["kind"] != "pot" or touch_rank(r) != 2 or not (r["pocketed"] as Array).has(target_id):
+			continue
+		var any_pot: bool = false
+		for c in r["checks"]:
+			any_pot = any_pot or float(c) >= POT_SCORE_LIMIT
+		if any_pot and (best_index < 0 or effective_score(r) > effective_score(_results[best_index])):
+			best_index = i
+	return best_index
+
+
+## 次に確かめる候補: 確かめていない正しいショットのうち、確かめ済みでファウルにならない最良のものより点が高い、
+## 点の最も高いもの。無ければ -1(確かめ済みの最良を選んでよい)。
+func _next_to_verify() -> int:
+	var verified_best: float = -INF
+	for r in _results:
+		if touch_rank(r) == 2:
+			verified_best = maxf(verified_best, effective_score(r))
+	var best_index: int = -1
+	for i in range(_results.size()):
+		var r: Dictionary = _results[i]
+		if touch_rank(r) != 1 or float(r["score"]) <= verified_best:
+			continue
+		if best_index < 0 or float(r["score"]) > float(_results[best_index]["score"]):
+			best_index = i
+	return best_index
+
+
+func _has_legal() -> bool:
+	for r in _results:
+		if bool(r["legal"]):
+			return true
+	return false
+
+
+## 結果 index を確かめる2本(照準を左右に、照準の誤差の2倍か robust_deg の大きいほうだけずらす)。
+func _checks_for(index: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if index < 0 or int(params.get("robust_checks", 0)) <= 0:
+		return out
+	var r: Dictionary = _results[index]
+	if r.has("checks"):
+		return out
+	r["checks"] = []
+	var d: ShotData = r["data"]
+	var offset: float = deg_to_rad(maxf(float(params["robust_deg"]), 2.0 * float(params["aim_sd"])))
+	for sign in [-1.0, 1.0]:
+		var c: Dictionary = _candidate(d.aim_direction.rotated(offset * sign), d.power, d.spin_y, "check", int(r["pocket"]),
+				d.cue_kind, d.cue_elevation, d.spin_x)
+		c["parent"] = index
+		out.append(c)
+	return out
+
+
+## 確かめが2本そろった: やさしい順に入れている間なら、ずらしても入ったか見て、入れば確実に入るとして残りのポケットを捨てる。
+func _on_checked(index: int) -> void:
+	var r: Dictionary = _results[index]
+	if stage != Stage.EASY_POT or r["kind"] != "pot" or touch_rank(r) != 2:
+		return
+	for c in r["checks"]:
+		if float(c) < POT_SCORE_LIMIT:
+			return
+	_secure(index)
+
+
+func _secure(index: int) -> void:
+	if _secured < 0 or effective_score(_results[index]) > effective_score(_results[_secured]):
+		_secured = index
+	# 確実に入るポケットが見つかったので、ほかのポケットは試さない
+	_queue = _queue.filter(func(c: Dictionary) -> bool: return c["kind"] == "check")
 
 
 # --- 候補 ---------------------------------------------------------------------------------------
 
-## 入れる候補(第1段階): 狙えるポケットを狙いやすい順に params["pockets"] 個、届くだけの強さ・撞点の中心で。
-func _pot_candidates() -> Array[Dictionary]:
+## やさしい順に入れてみる候補: 途中が塞がれていないポケットを狙いやすい順に params["pockets"] 個、届くだけの強さ・撞点の中心で。
+func _easy_pot_candidates() -> Array[Dictionary]:
 	var cue: BallState = _cue()
 	var obj: BallState = _ball(target_id)
 	var options: Array[Dictionary] = []
-	var blocked: Array[Dictionary] = []
 	for i in range(_pockets.size()):
 		var shot: Dictionary = pot_geometry(cue.position, obj, i)
 		if not shot.is_empty():
 			options.append(shot)
-			continue
-		shot = pot_geometry(cue.position, obj, i, true)
-		if not shot.is_empty():
-			blocked.append(shot)
 	options.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["quality"]) > float(b["quality"]))
 	var out: Array[Dictionary] = []
 	for shot in options.slice(0, int(params["pockets"])):
 		var power: float = clampf(float(shot["power"]), MIN_POWER, MAX_POWER)
 		out.append(_candidate(shot["aim"], power, 0.0, "pot", int(shot["pocket"])))
-	# 手前が塞がれているポケットはジャンプで(狙いやすい順に params["jump_pockets"] 個)
-	blocked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["quality"]) > float(b["quality"]))
-	for shot in blocked.slice(0, int(params.get("jump_pockets", 0))):
-		out.append_array(_jump_candidates(cue.position, shot["ghost"], [0, obj.ball_id], "pot", int(shot["pocket"])))
 	return out
 
 
-## 第2段階: 第1段階で入ったポケットについて、強さと撞点の縦を変える(次の位置を比べるため)。
+## 次の位置: 確実に入るポケットで、強さと撞点の縦を変える。
 func _refine_candidates() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var multipliers: Array = params["power_scales"]
-	var spins: Array = params["spins"]
-	if multipliers.is_empty() and spins.is_empty():
+	if _secured < 0:
 		return out
-	var made: Array[Dictionary] = []
-	var missed_short: Array[Dictionary] = []
+	var r: Dictionary = _results[_secured]
+	var d: ShotData = r["data"]
+	if d.cue_kind != CueType.Kind.PLAY:
+		return out
+	for m in [1.0] + (params["power_scales"] as Array):
+		for s in params["spins"]:
+			if is_equal_approx(float(m), 1.0) and is_zero_approx(float(s)):
+				continue  # 試した
+			var power: float = clampf(d.power * float(m), MIN_POWER, MAX_POWER)
+			out.append(_candidate(d.aim_direction, power, float(s), "pot", int(r["pocket"])))
+	return out
+
+
+## 当てる候補(確実に入るポケットが無いとき): 正面・薄め・クッション1回・ジャンプと、
+## 手前が塞がれたポケットのジャンプ、届かなかったポケットを強めにもう一度。
+func _touch_candidates() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append_array(_safety_candidates())
 	for r in _results:
-		if r["kind"] != "pot":
-			continue
-		if bool(r["legal"]) and (r["pocketed"] as Array).has(target_id):
-			made.append(r)
-		elif bool(r["legal"]):
-			missed_short.append(r)
-	# 1つも入らなかったときは、強めにもう一度(届かなかった分)
-	if made.is_empty():
-		for r in missed_short:
-			var d: ShotData = r["data"]
-			if d.cue_kind == CueType.Kind.PLAY and d.power < MAX_POWER:
-				out.append(_candidate(d.aim_direction, minf(d.power * 1.4, MAX_POWER), 0.0, "pot", int(r["pocket"])))
-		return out
-	made.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) > float(b["score"]))
-	for r in made.slice(0, int(params["refine_pockets"])):
 		var d: ShotData = r["data"]
-		if d.cue_kind != CueType.Kind.PLAY:
-			continue  # ジャンプは強さ・角度を第1段階で選んである
-		for m in [1.0] + multipliers:
-			for s in spins:
-				if is_equal_approx(float(m), 1.0) and is_zero_approx(float(s)):
-					continue  # 第1段階で試した
-				var power: float = clampf(d.power * float(m), MIN_POWER, MAX_POWER)
-				out.append(_candidate(d.aim_direction, power, float(s), "pot", int(r["pocket"])))
+		if r["kind"] == "pot" and bool(r["legal"]) and (r["pocketed"] as Array).is_empty() \
+				and d.cue_kind == CueType.Kind.PLAY and d.power < MAX_POWER and is_zero_approx(d.spin_y):
+			out.append(_candidate(d.aim_direction, minf(d.power * 1.4, MAX_POWER), 0.0, "pot", int(r["pocket"])))
+	# どのポケットも1本目では入らなかった: 狙いやすいポケット(最大 RICH_MAX_POCKETS)で強さと撞点の縦を変えてみる(横は使わない)
+	if _best_made().is_empty():
+		out.append_array(_rich_candidates(false))
+	var cue: BallState = _cue()
+	var obj: BallState = _ball(target_id)
+	var blocked: Array[Dictionary] = []
+	for i in range(_pockets.size()):
+		var shot: Dictionary = pot_geometry(cue.position, obj, i, true)
+		if not shot.is_empty():
+			blocked.append(shot)
+	blocked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["quality"]) > float(b["quality"]))
+	for shot in blocked.slice(0, int(params.get("jump_pockets", 0))):
+		out.append_array(_jump_candidates(cue.position, shot["ghost"], [0, obj.ball_id], "pot", int(shot["pocket"])))
 	return out
 
 
@@ -317,11 +492,13 @@ func _needs_rich() -> bool:
 
 ## 第3段階(豊かなショット): 入ったポケット(無ければ狙えるポケット全部)について、細かい強さと、
 ## 撞点の縦・横の組み合わせを試す。横回転はスクワートで狙いがずれるが、見えない物理で実際に打つのでそのまま評価される。
-func _rich_candidates() -> Array[Dictionary]:
+func _rich_candidates(with_side: bool = true) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var scales: Array = params.get("rich_power_scales", [1.0])
 	var spins_y: Array = params.get("rich_spins_y", [0.0])
-	var spins_x: Array = params.get("rich_spins_x", [0.0])
+	var spins_x: Array = params.get("rich_spins_x", [0.0]) if with_side else [0.0]
+	if spins_y.is_empty():
+		return out
 	var bases: Array[Dictionary] = []  # {"aim", "power", "pocket"}
 	var made_pockets: Array[int] = []
 	for r in _results:
@@ -349,22 +526,22 @@ func _rich_candidates() -> Array[Dictionary]:
 	return out
 
 
-## 守りの候補: 狙う球の正面・左右に薄め・クッションに1回当てて狙う球へ。
-func _add_safeties() -> void:
-	_safeties_added = true
+## 守り(当てる)の候補: 狙う球の正面・左右に薄め・クッションに1回当てて狙う球へ。道が塞がれていればジャンプで正面に。
+func _safety_candidates() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	var cue: BallState = _cue()
 	var obj: BallState = _ball(target_id)
 	var r: float = TableGeometry.BALL_RADIUS
 	var to_obj: Vector2 = obj.position - cue.position
 	var dist: float = to_obj.length()
 	if dist < 0.001:
-		return
+		return out
 	var powers: Array = params["safety_powers"]
 	# 正面と薄め(当たる位置を横にずらす)
 	for offset in [0.0, -1.2, 1.2]:
 		var point: Vector2 = obj.position + to_obj.orthogonal().normalized() * r * float(offset)
 		for p in powers:
-			_queue.append(_candidate((point - cue.position).normalized(), float(p), 0.0, "safety", -1))
+			out.append(_candidate((point - cue.position).normalized(), float(p), 0.0, "safety", -1))
 	# クッションに1回(4つのクッションに映した狙う球を狙う)
 	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
 	var mirrors: Array[Vector2] = [
@@ -375,11 +552,12 @@ func _add_safeties() -> void:
 	]
 	for m in mirrors:
 		var aim: Vector2 = (m - cue.position).normalized()
-		_queue.append(_candidate(aim, float(powers[powers.size() - 1]), 0.0, "safety", -1))
+		out.append(_candidate(aim, float(powers[powers.size() - 1]), 0.0, "safety", -1))
 	# 狙う球へまっすぐの道が塞がれていれば、跳んで正面に当てる
 	if _path_blocked(cue.position, obj.position, [0, obj.ball_id]):
 		var contact: Vector2 = obj.position - to_obj / dist * r * 2.0
-		_queue.append_array(_jump_candidates(cue.position, contact, [0, obj.ball_id], "safety", -1))
+		out.append_array(_jump_candidates(cue.position, contact, [0, obj.ball_id], "safety", -1))
+	return out
 
 
 func _candidate(aim: Vector2, power: float, spin_y: float, kind: String, pocket: int,
@@ -398,11 +576,14 @@ func _candidate(aim: Vector2, power: float, spin_y: float, kind: String, pocket:
 
 ## ジャンプの候補: 手球の位置から target_point(ゴーストボールなど)へ跳ぶ。間の球 ignore 以外の上を越え、
 ## target_point の手前(半径分)までに着く強さと角度だけを、着く位置の近い順に params["jump_tries"] 個まで。
-func _jump_candidates(cue_pos: Vector2, target_point: Vector2, ignore: Array, kind: String, pocket: int) -> Array[Dictionary]:
+func _jump_candidates(cue_pos: Vector2, target_point: Vector2, ignore: Array, kind: String, pocket: int,
+		max_tries: int = -1) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var tries: int = int(params.get("jump_tries", 0))
 	if tries <= 0:
 		return out
+	if max_tries > 0:
+		tries = max_tries
 	var r: float = TableGeometry.BALL_RADIUS
 	var seg: Vector2 = target_point - cue_pos
 	var dist: float = seg.length()
@@ -433,7 +614,11 @@ func _jump_candidates(cue_pos: Vector2, target_point: Vector2, ignore: Array, ki
 			var t_air: float = 2.0 * vz / g
 			var land: float = vxy * t_air
 			if land > dist - r:
-				continue  # 的球の上まで跳んでしまう
+				# 的球より先に着く: 的球の位置でまだ低ければ、浮いたまま的球に当たる(高すぎると跳び越える)
+				var t_hit: float = dist / vxy
+				var h_hit: float = vz * t_hit - 0.5 * g * t_hit * t_hit
+				if t_hit < t_air and h_hit > r * 1.5:
+					continue
 			var clears: bool = true
 			for d in blockers:
 				# 手前の球の位置で、球の下が手前の球の上より上にあるか(少しの余裕を持たせる。球の端の幅も見る)
@@ -546,11 +731,24 @@ func _finish_sim() -> void:
 	# ジャンプは同じくらいなら普通のショットを選ぶ(難しいので)
 	if (r["data"] as ShotData).cue_kind == CueType.Kind.JUMP and legal:
 		r["score"] = float(r["score"]) - JUMP_PENALTY
-	if r["kind"] == "check":
-		(_results[int(r["parent"])]["checks"] as Array).append(r["score"])
-	else:
-		_results.append(r)
 	_current = {}
+	if r["kind"] == "check":
+		var parent: int = int(r["parent"])
+		(_results[parent]["checks"] as Array).append(r["score"])
+		if (_results[parent]["checks"] as Array).size() == 2:
+			_on_checked(parent)
+		return
+	_results.append(r)
+	var index: int = _results.size() - 1
+	# やさしい順に入れている間: 入ったらすぐ確かめる(確かめない段階なら、そのまま確実に入るとみなす)
+	if stage == Stage.EASY_POT and r["kind"] == "pot" and legal and objects.has(target_id):
+		if int(params.get("robust_checks", 0)) > 0:
+			var checks: Array[Dictionary] = _checks_for(index)
+			checks.reverse()
+			for c in checks:
+				_queue.push_front(c)
+		else:
+			_secure(index)
 
 
 func _on_collided(a: int, b: int) -> void:

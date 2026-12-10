@@ -7,10 +7,13 @@ extends SceneTree
 ##  3b) AI のブレイクの打ち方: 打ち方ごとの結果(入った的球・スクラッチ・1番に当たったか)と、
 ##     プレイヤーのブレイクと違う位置の区分を選ぶこと。
 ##  4) main.tscn で AI 対戦: プレイヤーの手番では AI が打たない、交代、9番を戻す、3ファウル負け、
-##     AI どうしで数ラック最後まで打って止まらないこと、REFRAIN 中は AI が打たないこと。
+##     AI どうしで数ラック最後まで打って止まらないこと、対戦中は REFRAIN を使えないこと、ラックの振り返り(REVIEW)。
 ## 実行: <Godot> --headless --path . -s res://tests/ai_match.gd
 
 const BOARDS: int = 60
+## 1盤面あたり、照準の誤差を変えて打つ回数(当てられない割合を見る)と、遅い端末のつもりで時間切れにする本数。
+const TRIALS: int = 8
+const SLOW_SIMS: int = 30
 
 var _problems: int = 0
 
@@ -135,10 +138,19 @@ func _planner_rates() -> void:
 	player.rng.seed = 5
 	var planner: AiShotPlanner = AiShotPlanner.new(world, player.rng)
 	print("AI shots on %d random boards (3-9 object balls):" % BOARDS)
-	for level in [AiPlayer.Level.EASY, AiPlayer.Level.NORMAL, AiPlayer.Level.HARD]:
+	# 各盤面で決めたショットを、照準の誤差を変えて TRIALS 回打つ(当てられない割合を見るため)。
+	# slow: 遅い端末のつもりで、SLOW_SIMS 本試したところで時間切れ(wrap_up)にする
+	for mode in [[AiPlayer.Level.EASY, false], [AiPlayer.Level.NORMAL, false], [AiPlayer.Level.HARD, false],
+			[AiPlayer.Level.NORMAL, true], [AiPlayer.Level.HARD, true]]:
+		var level: int = mode[0]
+		var slow: bool = mode[1]
 		var p: Dictionary = AiPlayer.PARAMS[level]
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = 11
+		var no_touch: int = 0
+		var scratch: int = 0
+		var trial_pots: int = 0
+		var trials_total: int = 0
 		var made: int = 0
 		var fouls: int = 0
 		var planned_made: int = 0
@@ -152,6 +164,10 @@ func _planner_rates() -> void:
 			var board: Array[BallState] = _make_board(rng, 3 + b % 7)
 			var t0: int = Time.get_ticks_usec()
 			planner.start(board, p)
+			if slow:
+				while not planner.is_done() and planner.result_count() < SLOW_SIMS:
+					planner.advance(1)
+				planner.wrap_up()
 			while not planner.advance(1000000):
 				pass
 			var spent: int = Time.get_ticks_usec() - t0
@@ -167,9 +183,18 @@ func _planner_rates() -> void:
 			if data == null:
 				fouls += 1
 				continue
+			var target: int = NineBallRules.get_lowest_target_id(board)
+			for _t in range(TRIALS):
+				var trial: Dictionary = _play(check_world, board, player.with_error(data, p))
+				trials_total += 1
+				if trial["first"] != target:
+					no_touch += 1
+				elif trial["cue_down"]:
+					scratch += 1
+				elif not (trial["pocketed"] as Array).is_empty():
+					trial_pots += 1
 			var shot: ShotData = player.with_error(data, p)
 			var result: Dictionary = _play(check_world, board, shot)
-			var target: int = NineBallRules.get_lowest_target_id(board)
 			var legal: bool = result["first"] == target and not result["cue_down"]
 			var is_jump: bool = shot.cue_kind == CueType.Kind.JUMP
 			jumps += 1 if is_jump else 0
@@ -178,6 +203,8 @@ func _planner_rates() -> void:
 			elif not (result["pocketed"] as Array).is_empty():
 				made += 1
 				jump_made += 1 if is_jump else 0
+		print("  %-6s%s pot %4.1f%% no-touch %4.1f%% scratch %4.1f%% (of %d tries)" % [AiPlayer.LEVEL_NAMES[level], " slow" if slow else "     ",
+				100.0 * trial_pots / trials_total, 100.0 * no_touch / trials_total, 100.0 * scratch / trials_total, trials_total])
 		print("  %-6s made %2d%%  foul %2d%%  (planned: pocket %2d%% foul %2d%%)  jumps %d (in %d)  candidates %.1f  think avg %.0f ms max %.0f ms" % [
 				AiPlayer.LEVEL_NAMES[level], roundi(100.0 * made / BOARDS), roundi(100.0 * fouls / BOARDS),
 				roundi(100.0 * planned_made / BOARDS), roundi(100.0 * planned_foul / BOARDS), jumps, jump_made, float(candidates) / BOARDS, usec / 1000.0 / BOARDS, max_usec / 1000.0])
@@ -416,24 +443,97 @@ func _match_flow() -> void:
 	_check(match_manager.rack_over and match_manager.last_winner == MatchManager.HUMAN and match_manager.scores == [1, 0],
 			"legal 9 wins the rack")
 
-	# REFRAIN: AI の番は REFRAIN に入れない。プレイヤーの番に入れば AI は打たず、モード中のショットは手番に数えない
+	# REFRAIN: AI 対戦中は使えない(ユーザー指示: ラックの決着後の振り返り REVIEW にする)
+	var review: MatchReview = main.get_node("MatchReview")
 	match_manager.start_vs_ai(AiPlayer.Level.NORMAL)
 	_clear_rack(gm, [1, 2, 9])
 	cue = phys.get_ball(0)
 	cue.position = Vector2(60.0, 60.0) * TableGeometry.WORLD_SCALE
-	await _human_shot(sc, Vector2.UP, 0.3)  # AI の番へ
-	ui.call("_enter_refrain", 1)
-	ui.call("_sync_refrain_panel")
-	_check(not refrain.mode_active, "cannot enter REFRAIN on the AI's turn")
+	await _human_shot(sc, Vector2.UP, 0.3)  # 的球に当たらない(ファウル)。AI の番へ
 	match_manager.current = MatchManager.HUMAN
-	ui.call("_enter_refrain", 1)
-	_check(refrain.mode_active and not match_manager.is_ai_turn(), "REFRAIN on the human's turn, AI paused")
-	var streak: int = match_manager.foul_streaks[0]
-	await _human_shot(sc, Vector2.UP, 0.3)
-	_check(match_manager.current == MatchManager.HUMAN and match_manager.foul_streaks[0] == streak, "REFRAIN shots do not count")
+	ai.call("_reset")
 	await process_frame
-	_check(refrain.can_apply() and (ui.get_node("RefrainToolbar/ApplyButton") as Button).disabled, "APPLY disabled in a match")
-	ui.call("_exit_refrain")
+	ui.call("_enter_refrain", 1)
+	_check(not refrain.mode_active and (ui.get("_refrain_button") as Button).disabled, "no REFRAIN during a CPU match")
+	_check(not ui.is_refrain_attention(), "the REFRAIN button does not blink in a match")
+
+	# 振り返り: プレイヤーのショットを記録して分析し、ファウルは改善の余地があるショットとして選ぶ
+	_check(review.shots.size() == 1 and bool(review.shots[0]["human"]) and not (review.shots[0]["fouls"] as Array).is_empty(),
+			"the review records the human's shot with its foul")
+	var t0: int = Time.get_ticks_msec()
+	while not review.advance(20000) and Time.get_ticks_msec() - t0 < 30000:
+		pass
+	var analysis: Dictionary = review.shots[0]["analysis"]
+	print("  review of the foul: gap %.0f kind %d (%d ms)" % [float(analysis.get("gap", 0.0)), int(analysis.get("kind", -1)),
+			Time.get_ticks_msec() - t0])
+	_check(not analysis.is_empty() and int(analysis["kind"]) == MatchReview.Kind.FOUL
+			and float(analysis["gap"]) >= MatchReview.MIN_GAP and review.picks().size() == 1, "the foul is picked for review")
+	ui.open_review()
+	var panel: ReviewPanel = ui.get("_review_panel")
+	_check(not panel.is_open(), "no review before the rack is over")
+	match_manager.call("_finish_rack", MatchManager.AI, MatchManager.RackEnd.NINE_BALL)
+	await process_frame
+	ui.open_review()
+	await process_frame
+	_check(panel.is_open() and String(panel.get("_result_label").text).begins_with(TranslationServer.translate("FOUL : "))
+			and String(panel.get("_headline").text).contains("1"), "the review panel shows the picked shot")
+	var options: Array = analysis.get("options", [])
+	var names: PackedStringArray = []
+	for o in options:
+		names.append(ReviewPanel.pattern_texts(int(o["pattern"]))[0])
+	print("  review options for the foul: %s" % ", ".join(names))
+	var options_ok: bool = options.size() >= 1
+	for o in options:
+		options_ok = options_ok and not (o["trails"] as Dictionary).is_empty() \
+				and AiShotPlanner.touch_rank(o["result"]) >= 1 and int(o["contact_ball"]) == 1
+	_check(options_ok, "the foul gets other ways that hit the 1 first, with their paths")
+	_check(analysis.get("actual_contact") == null, "the missed shot has no contact point")
+	_check((panel.get("_option_tabs") as Array)[0].visible and String(panel.get("_option_title").text) != "",
+			"the first other way is shown")
+	panel.call("_select", -1)
+	_check(String(panel.get("_option_title").text) == tr("YOUR SHOT"), "the YOUR SHOT tab")
+	# TRY: そのショットを打つ前の盤面から REFRAIN で練習し、抜けると振り返りに戻る
+	var hud: MatchHud = ui.get("_match_hud")
+	var live_cue: Vector2 = phys.get_ball(0).position
+	var scores_before: Array[int] = match_manager.scores.duplicate()
+	var shots_before: int = review.shots.size()
+	panel.call("_select", 0)
+	(panel.get("_try_button") as Button).pressed.emit()
+	await _frames(3)
+	var reviewed: Dictionary = review.shots[0]
+	var start_cue: Vector2 = Vector2.ZERO
+	for entry in (reviewed["snapshot"] as Dictionary)["balls"]:
+		if int(entry["id"]) == 0:
+			start_cue = entry["position"]
+	var option_data: ShotData = (analysis["options"] as Array)[0]["data"]
+	_check(refrain.mode_active and refrain.review_mode and not panel.is_open()
+			and phys.get_ball(0).position.is_equal_approx(start_cue), "TRY enters REFRAIN at the reviewed shot's table")
+	_check(ui.aim_direction.is_equal_approx(option_data.aim_direction.normalized())
+			and is_equal_approx(ui.spin_y, option_data.spin_y), "TRY starts with the other way's aim and tip")
+	_check(not (hud.get("_result_panel") as Panel).visible and (hud.get("_try_panel") as Panel).visible,
+			"the rack result is hidden and the TRY card is shown")
+	await _human_shot(sc, ui.aim_direction, option_data.power)
+	await process_frame
+	_check(match_manager.scores == scores_before and match_manager.rack_over and review.shots.size() == shots_before,
+			"practice shots do not count in the match or the review")
+	refrain.back()
+	ui.call("_sync_to_timeline", false)
+	_check(ui.aim_direction.is_equal_approx(option_data.aim_direction.normalized()), "going back keeps the other way's aim")
+	panel.call("_select", 0)
+	(hud.get("_try_back") as Button).pressed.emit()  # 練習の枠の BACK TO REVIEW
+	await _frames(3)
+	_check(not refrain.mode_active and phys.get_ball(0).position.is_equal_approx(live_cue) and panel.is_open()
+			and panel.current_state() == Vector2i(0, 0) and (hud.get("_result_panel") as Panel).visible
+			and not (hud.get("_try_panel") as Panel).visible, "BACK TO REVIEW on the TRY card returns to the review")
+	panel.close()
+	_option_checks()
+	# 当たる・入るショットは記録されても、差が小さければ選ばれない(どれも選ばれなければその旨)
+	_check(MatchReview.analyze({"score": 140.0, "legal": true}, {"score": 150.0, "legal": true})["gap"] < MatchReview.MIN_GAP,
+			"a small gap is not a mistake")
+	_check(int(MatchReview.analyze({"score": 10.0, "legal": true}, {"score": 140.0, "legal": true})["kind"])
+			== MatchReview.Kind.MISSED_POT, "no pot when a pot was possible: MISSED_POT")
+	_check(int(MatchReview.analyze({"score": 101.0, "legal": true}, {"score": 145.0, "legal": true})["kind"])
+			== MatchReview.Kind.POSITION, "potted with poor position: POSITION")
 
 	# プレイヤーが中央からブレイクしたら、AI は次のラックで中央以外から(位置の区分が違う打ち方)
 	match_manager.start_vs_ai(AiPlayer.Level.NORMAL)
@@ -516,6 +616,36 @@ func _match_flow() -> void:
 
 
 ## keep 以外の的球を落とした扱いにする(盤面を作るため)。
+## 別の打ち方の選び方(作った候補で)。
+func _frames(count: int) -> void:
+	for i in range(count):
+		await process_frame
+
+
+func _option_checks() -> void:
+	var make: Callable = func(power: float, sx: float, sy: float, score: float, checks: Array, pocketed: Array) -> Dictionary:
+		var d: ShotData = ShotData.new()
+		d.aim_direction = Vector2.RIGHT.rotated(score * 0.001)
+		d.power = power
+		d.spin_x = sx
+		d.spin_y = sy
+		return {"data": d, "legal": true, "score": score, "checks": checks, "quality": 0.5, "pocketed": pocketed}
+	var center_pot: Dictionary = make.call(0.6, 0.0, 0.0, 140.0, [130.0, 135.0], [1])
+	var draw_pot: Dictionary = make.call(1.0, 0.0, -0.8, 150.0, [148.0, 152.0], [1])
+	var safety: Dictionary = make.call(0.5, 0.0, 0.0, 25.0, [], [])
+	var foul: Dictionary = make.call(0.5, 0.0, 0.0, -100.0, [], [])
+	foul["legal"] = false
+	var results: Array[Dictionary] = [center_pot, draw_pot, safety, foul]
+	var pos: Array[Dictionary] = MatchReview.choose_options(MatchReview.Kind.POSITION, results, 105.0)
+	_check(pos.size() == 2 and pos[0]["pattern"] == MatchReview.Pattern.CHANCE and is_same(pos[0]["result"], draw_pot)
+			and pos[1]["pattern"] == MatchReview.Pattern.NINETY and is_same(pos[1]["result"], center_pot),
+			"POSITION: best position first, then the 90-degree line; no worse options")
+	var fl: Array[Dictionary] = MatchReview.choose_options(MatchReview.Kind.FOUL, results, -100.0)
+	_check(fl.size() == 3 and fl[0]["pattern"] == MatchReview.Pattern.CONTACT and is_same(fl[0]["result"], center_pot)
+			and fl[1]["pattern"] == MatchReview.Pattern.SIMPLE and is_same(fl[1]["result"], safety)
+			and fl[2]["pattern"] == MatchReview.Pattern.CHANCE, "FOUL: contact point, a simple shot, then the rest; no fouls")
+
+
 func _clear_rack(gm: GameManager, keep: Array) -> void:
 	for state in gm.ball_states:
 		if state.ball_id != 0 and not keep.has(state.ball_id):
