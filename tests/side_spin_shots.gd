@@ -133,7 +133,7 @@ func _spin_in_place() -> void:
 		steps += 1
 	var seconds: float = float(steps) / 120.0
 	print("spin in place from PLAY 125%% full english (%.0f px/s): stops after %.2f s" % [full, seconds])
-	_check(not _world.is_any_moving() and seconds > 1.0 and seconds < 4.0, "spin in place stops in 1-4 s")
+	_check(not _world.is_any_moving() and seconds > 1.0 and seconds < 5.0, "spin in place stops in 1-5 s")
 	_check(cue.position == size * 0.5, "spinning in place does not move the ball")
 	_check((cue.orientation * Vector3.BACK).is_equal_approx(up_before), "spinning turns the ball only around the vertical axis")
 	_check(not cue.orientation.is_equal_approx(Basis.IDENTITY), "the ball pattern turned")

@@ -59,7 +59,7 @@ static func spin_for(velocity: Vector2, spin_y: float, kind: CueType.Kind = CueT
 
 ## 初速の速さ speed・撞点の横 spin_x(-1〜1、+ が右)で撞いたときの横回転(BallState.side_spin、+ が右ひねり)。
 static func side_spin_for(speed: float, spin_x: float, kind: CueType.Kind = CueType.Kind.PLAY) -> float:
-	return speed * SPIN_FROM_TIP_HEIGHT * tip_effect(spin_x) * ShotData.MAX_TIP_OFFSET_RATIO * CueType.spin_scale(kind)
+	return speed * SPIN_FROM_TIP_HEIGHT * tip_effect(spin_x) * ShotData.MAX_TIP_OFFSET_RATIO * CueType.side_spin_scale(kind)
 
 
 ## ショットで手球が受ける速度・縦回転・横回転。aim: 狙った向き、power: 強さ、spin_x / spin_y: 撞点(-1〜1)、
@@ -73,9 +73,9 @@ static func shot_state(aim: Vector2, power: float, spin_x: float, spin_y: float,
 	# 進む向きの右(画面は y が下向きなので + の回転)
 	var right: Vector2 = dir.rotated(PI * 0.5)
 	var theta: float = deg_to_rad(clampf(elevation_deg, 0.0, CueType.max_elevation(kind)))
-	var scale: float = SPIN_FROM_TIP_HEIGHT * ShotData.MAX_TIP_OFFSET_RATIO * CueType.spin_scale(kind) * speed
-	var side: float = tip_effect(spin_x) * scale
-	var height: float = tip_effect(spin_y) * scale
+	var scale: float = SPIN_FROM_TIP_HEIGHT * ShotData.MAX_TIP_OFFSET_RATIO * speed
+	var side: float = tip_effect(spin_x) * scale * CueType.side_spin_scale(kind)
+	var height: float = tip_effect(spin_y) * scale * CueType.spin_scale(kind)
 	# 撞点のずれ(キューに垂直な面の中: 右 = 横、キューに沿って上 = 縦)と、キューの向き(前へ cosθ、下へ sinθ)の外積から:
 	#   縦のずれ → 横向きの軸まわりの回転(押し・引き。θ によらない)
 	#   横のずれ → 鉛直軸まわり(cosθ)と、進む向きの軸まわり(sinθ。接点が横へこすれる = マッセ)

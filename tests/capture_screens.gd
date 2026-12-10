@@ -132,6 +132,40 @@ func _run() -> void:
 	match_manager.scores = [3, 2]
 	await _frames(10)
 	_save("rack_won")
+	# ラックの振り返り(プレイヤーのファウルを選んだ画面)
+	match_manager.start_vs_ai(AiPlayer.Level.NORMAL)
+	game.set("_break_pending", false)
+	game.ball_in_hand = false
+	evaluated[0] = 0
+	var miss: ShotData = ShotData.new()
+	miss.aim_direction = Vector2.UP
+	miss.power = 0.4
+	(main.get_node("ShotController") as ShotController).fire(miss)
+	while evaluated[0] == 0:
+		await process_frame
+	match_manager.set("rack_over", true)
+	match_manager.last_winner = MatchManager.AI
+	ui.open_review()
+	var review: MatchReview = main.get_node("MatchReview")
+	while not review.is_done():
+		await process_frame
+	await _frames(10)
+	_save("review")
+	var review_panel: ReviewPanel = ui.get("_review_panel")
+	review_panel.call("_select", 1)
+	await _frames(5)
+	_save("review_option2")
+	review_panel.call("_select", -1)
+	await _frames(5)
+	_save("review_yours")
+	# TRY: 選んだ別の打ち方で REFRAIN の練習に入った画面
+	review_panel.call("_select", 0)
+	(review_panel.get("_try_button") as Button).pressed.emit()
+	await _frames(60)
+	_save("review_try")
+	ui._exit_refrain()
+	await _frames(5)
+	review_panel.close()
 	match_manager.start_practice()
 	GameSettings.language = saved_language
 	GameSettings.apply_engine()
