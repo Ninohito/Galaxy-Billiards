@@ -33,12 +33,7 @@ const CUE_ELEVATION_DEG: float = 3.0
 const CUE_FADE_START: float = 18.0 * TableGeometry.WORLD_SCALE
 const CUE_FADE_END: float = 55.0 * TableGeometry.WORLD_SCALE
 ## 構えている間(SHOOT を押す前)のキューのワイヤーフレーム表示。
-## ワイヤーフレームのキューの色(キューの種類ごと)。PLAY=水色、BREAK=金、JUMP=銀青。
-const CUE_WIRE_COLORS: Dictionary = {
-	CueType.Kind.PLAY: Color(0.3, 0.92, 1.0, 1.0),
-	CueType.Kind.BREAK: Color(1.0, 0.8, 0.3, 1.0),
-	CueType.Kind.JUMP: Color(0.75, 0.85, 1.0, 1.0),
-}
+## ワイヤーフレームのキューの色はキューの種類ごと(CueSpec.wire_color)。
 ## ワイヤーフレームの縦の線の本数(周方向)。
 const CUE_WIRE_SIDES: int = 6
 ## 照準線の点線(px)。
@@ -724,7 +719,7 @@ func _build_cue_wire() -> void:
 		var dir: Vector2 = Vector2(cos(a), sin(a))
 		st.add_vertex(Vector3(dir.x * tip_w, dir.y * tip_w, 0.0))
 		st.add_vertex(Vector3(dir.x * butt_w, dir.y * butt_w, length))
-	var material: StandardMaterial3D = _material(CUE_WIRE_COLORS[_cue_kind], true)
+	var material: StandardMaterial3D = _material(CueType.spec(_cue_kind).wire_color, true)
 	_cue_wire_material = material
 	material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
 	material.distance_fade_min_distance = CUE_FADE_START

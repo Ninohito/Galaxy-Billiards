@@ -18,7 +18,7 @@ const BALL_SHADE: Color = Color(0.72, 0.74, 0.76, 1)
 const CENTER_LINE_COLOR: Color = Color(0.45, 0.5, 0.55, 1)
 ## 撞点の印の色(手球の白とキューの色のどちらからも見分けやすいオレンジ)。
 const TIP_MARK_COLOR: Color = Color(1.0, 0.45, 0.1, 1)
-## 図の大きさ(px)。手球の半径、キューの全長(PLAY。種類ごとに CueType.LENGTH_SCALE 倍。握りが見えるよう実物より
+## 図の大きさ(px)。手球の半径、キューの全長(PLAY。種類ごとに CueType.length_scale 倍。握りが見えるよう実物より
 ## 短く描く。手元は枠で切れる)、弧の半径。
 const BALL_R: float = 13.0
 const CUE_LEN: float = 100.0
@@ -207,7 +207,7 @@ func _draw_diagram() -> void:
 
 ## 先端 tip から back の向きへ、種類ごとの部位の色・太さでキューを描く(CueRenderer の部位の割合を使う)。
 func _draw_cue(tip: Vector2, back: Vector2) -> void:
-	var length: float = CUE_LEN * float(CueType.LENGTH_SCALE[_kind])
+	var length: float = CUE_LEN * CueType.length_scale(_kind)
 	var thick: float = CueType.thickness_scale(_kind)
 	var side: Vector2 = Vector2(back.y, -back.x)  # キューの上側(図で上を向く側)
 	if side.y > 0.0:

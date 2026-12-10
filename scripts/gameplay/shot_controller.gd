@@ -24,7 +24,7 @@ const SPEED_AT_MAX: float = 800.0 * TableGeometry.WORLD_SCALE
 ## 撞点の高さ b/半径 から回転への倍率(中身の詰まった球を水平に撞いたとき: 5/2)。
 const SPIN_FROM_TIP_HEIGHT: float = 2.5
 ## 撞点の縦の効き方の曲線: 効く量 = |spin_y| のこの乗(符号は保つ)。1 なら比例、大きいほど中央付近が効きにくい。
-## 2.0 で、撞点 ±0.1 → 0.01、±0.5 → 0.25、±1.0 → 1.0 の効き。自然な転がりは撞点Y ≒ +0.82。暫定値。
+## 2.0 で、撞点 ±0.1 → 0.01、±0.5 → 0.25、±1.0 → 1.0 の効き。自然な転がり(ずれ 0.4R)は撞点Y ≒ +0.89。暫定値。
 const SPIN_CURVE_EXPONENT: float = 2.0
 
 @onready var _physics: BilliardPhysicsWorld = $"../PhysicsWorld"

@@ -127,17 +127,9 @@ var power: float = 0.0
 ## 使うキュー。
 var cue_kind: CueType.Kind = CueType.Kind.PLAY
 ## キューごとの強さの上限(PLAY はプレイヤーが変えられる)。
-var _power_limits: Dictionary = {
-	CueType.Kind.PLAY: CueType.default_power_limit(CueType.Kind.PLAY),
-	CueType.Kind.BREAK: CueType.default_power_limit(CueType.Kind.BREAK),
-	CueType.Kind.JUMP: CueType.default_power_limit(CueType.Kind.JUMP),
-}
+var _power_limits: Dictionary = _per_cue(CueType.default_power_limit)
 ## キューごとの角度(度。0 = 水平)。中ボタンの上下で変える。ラックを組むと初期値(JUMP は少し立てる)に戻る。保存はしない。
-var _elevations: Dictionary = {
-	CueType.Kind.PLAY: CueType.default_elevation(CueType.Kind.PLAY),
-	CueType.Kind.BREAK: CueType.default_elevation(CueType.Kind.BREAK),
-	CueType.Kind.JUMP: CueType.default_elevation(CueType.Kind.JUMP),
-}
+var _elevations: Dictionary = _per_cue(CueType.default_elevation)
 var _elevation_view: CueElevationView = null
 var _elevation_buttons: Array[Button] = []
 ## キュー持ち替えアニメーションの経過時間(負なら動いていない)と、表示中のキュー。
@@ -241,6 +233,14 @@ var _review_return: Vector2i = Vector2i(-1, 0)
 @onready var _match_review: MatchReview = $"../MatchReview"
 
 
+## キューの種類ごとの値の表(CueType.ORDER のすべての種類について value_of(kind))。
+static func _per_cue(value_of: Callable) -> Dictionary:
+	var out: Dictionary = {}
+	for kind in CueType.ORDER:
+		out[kind] = value_of.call(kind)
+	return out
+
+
 func _ready() -> void:
 	_spin_control.spin_changed.connect(_on_spin_changed)
 	_assist_button.toggled.connect(_on_assist_toggled)
@@ -328,7 +328,7 @@ func _process(delta: float) -> void:
 	if can_shoot and not aim_locked and not _view_mode.is_3d and _can_cue_in_2d():
 		_update_aim_from_mouse()
 	# JUMP キューはゴーストボールを出さず、台の面に沿った線だけ(ユーザー指示)
-	var table_line_only: bool = cue_kind == CueType.Kind.JUMP
+	var table_line_only: bool = CueType.aim_table_line_only(cue_kind)
 	_guide.set_aim(aim_direction, can_shoot, aim_locked, assist_enabled, table_line_only)
 	_view3d.set_aim(aim_direction, can_shoot, assist_enabled, table_line_only)
 	if can_shoot:
@@ -923,7 +923,8 @@ func _update_cue_ball_hold() -> void:
 				_hold_offset = cue.position - (point as Vector2)
 			if _hold_offset != null:
 				_game.move_cue_ball(_game.clamp_cue_position(point + _hold_offset))
-	_view3d.set_ball_in_hand(_game.ball_in_hand, _holding_cue)
+	# CPU の番に手球を置くのは CPU なので、プレイヤー向けのリングは出さない
+	_view3d.set_ball_in_hand(_game.ball_in_hand and not _match.is_ai_turn(), _holding_cue)
 
 
 ## SETTINGS の MOVE CUE BALL: 画面を閉じて、手球を動かせる状態にする。
