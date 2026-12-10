@@ -56,7 +56,7 @@ func _physics_checks() -> void:
 	var world: BilliardPhysicsWorld = BilliardPhysicsWorld.new()
 	root.add_child(world)
 	world.set_process(false)
-	var line: String = "lateral drift (scale 1.0 px, + = right of the launch line) PLAY 60%, tip x ±0.85:"
+	var line: String = "lateral drift (scale 1.0 px, + = right of the launch line) PLAY 50%, tip x ±0.85:"
 	var drift: Dictionary = {}
 	for elevation in [0.0, 30.0, 60.0]:
 		for side in [-1.0, 0.0, 1.0]:
@@ -78,7 +78,7 @@ func _physics_checks() -> void:
 	world.queue_free()
 
 
-## 台の中央の左寄りから右へ強さ 60%・撞点の横 ±0.85 で撞き(横回転を強くしてから、横いっぱいでは台の中央から
+## 台の中央の左寄りから右へ強さ 50%(転がりの摩擦を減らしてから、60% では 60° の球が奥のクッションに届くため)・撞点の横 ±0.85 で撞き(横回転を強くしてから、横いっぱいでは台の中央から
 ## 長いクッションまで曲がって届くため)、止まるかクッションの近くに来たときの、打ち出した向きの線からの横のずれ
 ## (画面の下 = 右が +)を返す(クッションでの曲がりを入れないため)。
 func _run_shot(world: BilliardPhysicsWorld, side: float, elevation: float) -> Dictionary:
@@ -88,7 +88,7 @@ func _run_shot(world: BilliardPhysicsWorld, side: float, elevation: float) -> Di
 	var cue: BallState = BallState.new(0, start)
 	var states: Array[BallState] = [cue]
 	world.setup(states)
-	var shot: Dictionary = ShotController.shot_state(Vector2.RIGHT, 0.6, side * 0.85, 0.0, elevation)
+	var shot: Dictionary = ShotController.shot_state(Vector2.RIGHT, 0.5, side * 0.85, 0.0, elevation)
 	world.set_ball_velocity(0, shot["velocity"], shot["spin"], shot["side_spin"])
 	var launch: Vector2 = (shot["velocity"] as Vector2).normalized()
 	var right: Vector2 = launch.rotated(PI * 0.5)

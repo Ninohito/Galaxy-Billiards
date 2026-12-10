@@ -16,8 +16,9 @@ const SPREAD_GOOD: float = 8.0
 ## 点数のうち散らばりの割合(残りは落ちた的球の数)。落ちた数は POCKET_FULL 個で満点。
 const SPREAD_WEIGHT: float = 85.0
 const POCKET_FULL: int = 2
-## 評価の境目(点数)。WEAK のブレイクはチュートリアルの対象。
-const FAIR_SCORE: int = 35
+## 評価の境目(点数)。WEAK のブレイクはチュートリアルの対象。転がりの摩擦を減らして(ユーザー指示)弱いブレイクでも
+## 点が上がったので、FAIR を 35 → 38 にして、強さごとの分かれ方を以前と同じにした(tests/tutorial_advice.gd の表)。
+const FAIR_SCORE: int = 38
 const GOOD_SCORE: int = 60
 
 
