@@ -79,6 +79,13 @@ const CUE_MODE_BG: Color = Color(0.33, 0.14, 0.03, 1.0)
 const CUE_MODE_BORDER: Color = Color(1.0, 0.6, 0.2, 1.0)
 ## クリックとドラッグを分ける、押している間の移動量の上限(画面px)。
 const CLICK_SLOP: float = 4.0
+## マウスの固定(ブラウザの Pointer Lock)は非同期で、要求してから効くまで数フレームかかることがある。
+## 効くまで待つ最長の時間(秒)と、待っている間に要求し直す間隔(秒)。
+const CAPTURE_TIMEOUT: float = 1.5
+const CAPTURE_RETRY_INTERVAL: float = 0.4
+## 固定した直後のマウス移動は、ブラウザによって大きく跳ぶことがあるので、この時間(ミリ秒)の間の大きすぎる移動は捨てる。
+const CAPTURE_SETTLE_MSEC: int = 150
+const CAPTURE_SPIKE_PX: float = 120.0
 ## 手球を持ち上げてから、マウスがこれだけ(論理解像度のpx)動いたら手球が付いてき始める。
 const HOLD_START_SLOP: float = 2.0 * TableGeometry.WORLD_SCALE
 ## 3D視点モード: 中ボタンドラッグ1pxあたりの視点の回転(ラジアン、約0.34度)。
@@ -119,6 +126,13 @@ var aim_direction: Vector2 = Vector2.RIGHT
 var aim_locked: bool = false
 ## 3D表示で、キュー操作モードか(マウスは画面に固定され、カーソルは消える)。
 var mouse_aiming: bool = false
+## キュー操作モードに入ってマウスの固定を待っている時間(秒)。固定できたら -1。
+var _capture_wait: float = -1.0
+## マウスを固定できず、カーソルを見せたままキュー操作モードを続けているか(ブラウザが固定を断ったとき)。
+var cue_mode_uncaptured: bool = false
+var _capture_retry: float = 0.0
+## マウスの固定が効いた時刻(ミリ秒)。
+var _captured_at_msec: int = 0
 var assist_enabled: bool = true
 var spin_x: float = 0.0
 var spin_y: float = 0.0
@@ -321,9 +335,15 @@ func _process(delta: float) -> void:
 	var ai_aiming: bool = _match.is_ai_turn() and _game.can_shoot()
 	if _gauge.running and not can_shoot:
 		_cancel_charge()
-	# マウス照準が外から解除された場合(ウィンドウのフォーカスが外れた等)や、打てない状態になった場合は終える
-	if mouse_aiming and (not can_shoot or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED):
-		_end_mouse_aim()
+	# 打てない状態になった場合や、マウスの固定が外から解除された場合(ブラウザの Esc・フォーカスが外れた等)は終える
+	if mouse_aiming:
+		if not can_shoot:
+			_end_mouse_aim()
+		else:
+			_update_mouse_capture(delta)
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		# モードを終えた後に、遅れて固定が効いた(ブラウザ)。カーソルを戻す
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_gauge.advance(delta)
 	if can_shoot and not aim_locked and not _view_mode.is_3d and _can_cue_in_2d():
 		_update_aim_from_mouse()
@@ -408,6 +428,8 @@ func _input_3d(event: InputEvent) -> bool:
 			_view3d.orbit_camera(-rel.x * ORBIT_DRAG_SENSITIVITY * fine, rel.y * ORBIT_DRAG_SENSITIVITY * fine)
 			return true
 		if mouse_aiming:
+			if _is_capture_spike(rel):
+				return true
 			if _looking and motion.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 				# 右ドラッグ: 視点を動かす(キューは動かさない)
 				_view3d.look_camera(-rel.x * ORBIT_DRAG_SENSITIVITY * fine, rel.y * ORBIT_DRAG_SENSITIVITY * fine)
@@ -576,7 +598,11 @@ func _unhandled_press_3d(mouse: InputEventMouseButton) -> void:
 				# キュー操作モードに入るのは、台の上をクリックしたときだけ
 				if not _view3d.is_on_table(mouse.position):
 					return
-			# クリック(ほぼ動かさずに離す)かどうかは、離したときに判定する
+				# 押した瞬間に入る(ユーザー指示 B。視点モードの左ドラッグは使っていないため)。
+				# ブラウザではボタンを押す操作の中でマウスの固定を頼むことになり、断られにくい
+				_toggle_mouse_aim()
+				return
+			# キュー操作モード中: クリック(ほぼ動かさずに離す)かどうかは、離したときに判定する
 			_left_pressed = true
 			_left_drag = 0.0
 		MOUSE_BUTTON_MIDDLE:
@@ -1315,7 +1341,53 @@ func _toggle_mouse_aim() -> void:
 	_orbiting = false
 	_looking = false
 	aim_locked = true
+	_capture_wait = 0.0
+	_capture_retry = 0.0
+	cue_mode_uncaptured = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_on_mouse_captured()
+
+
+## マウスの固定の状態を見る(毎フレーム、キュー操作モードの間)。
+## ブラウザでは固定が非同期で効く(要求した次のフレームではまだ効いていないことがある)ので、
+## 「まだ効いていない」と「効いた後に外れた」を区別する。以前は効く前に外れたとみなしてモードを終え、
+## その後に固定だけが効いて、もう一度クリックしないとキュー操作モードに入れなかった。
+func _update_mouse_capture(delta: float) -> void:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if _capture_wait >= 0.0:
+			_on_mouse_captured()
+		return
+	if cue_mode_uncaptured:
+		return
+	if _capture_wait < 0.0:
+		# 固定できた後に外れた
+		_end_mouse_aim()
+		return
+	_capture_wait += delta
+	if _capture_wait >= CAPTURE_TIMEOUT:
+		# 固定できなかった(ブラウザに断られた等)。カーソルを見せたままキュー操作モードを続ける(ユーザー指示 A)。
+		# マウスを動かした分だけキューが動く(カーソルが画面の外へ出ると止まる)。クリック / Esc で終える
+		_capture_wait = -1.0
+		cue_mode_uncaptured = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 遅れて固定が効かないよう要求を取り消す
+		return
+	_capture_retry += delta
+	if _capture_retry >= CAPTURE_RETRY_INTERVAL:
+		# 断られた場合に備えて要求し直す(Chrome は Esc で外した直後の要求を断ることがある)
+		_capture_retry = 0.0
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_mouse_captured() -> void:
+	_capture_wait = -1.0
+	cue_mode_uncaptured = false
+	_captured_at_msec = Time.get_ticks_msec()
+
+
+## 固定した直後の、大きすぎるマウス移動か(ブラウザによっては最初の移動量が跳ぶ)。
+func _is_capture_spike(rel: Vector2) -> bool:
+	return Time.get_ticks_msec() - _captured_at_msec < CAPTURE_SETTLE_MSEC and rel.length() > CAPTURE_SPIKE_PX
 
 
 func _end_mouse_aim() -> void:
@@ -1323,8 +1395,10 @@ func _end_mouse_aim() -> void:
 		return
 	mouse_aiming = false
 	_looking = false
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_capture_wait = -1.0
+	cue_mode_uncaptured = false
+	# 固定の要求中(まだ効いていない)でも取り消す
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 ## ゲージを動かし始める。照準はこの間固定する。

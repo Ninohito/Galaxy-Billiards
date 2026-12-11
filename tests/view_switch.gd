@@ -88,6 +88,40 @@ func _run() -> void:
 	_check(view.is_3d and ui._gauge.running, "live 2D: SHOOT switches to 3D and starts the gauge")
 	ui._cancel_charge()
 
+	# 3D: 台の上でボタンを押した瞬間にキュー操作モードに入る(離しても続く)
+	await _frames(3)
+	var tv3: TableView3D = ui._view3d
+	var projected: Variant = tv3.project_ball(main.get_node("PhysicsWorld").balls[1])
+	var on_table: Variant = null if projected == null else Vector2((projected as Vector3).x, (projected as Vector3).y)
+	_check(on_table != null and tv3.is_on_table(on_table), "3D: found a point on the table")
+	if on_table != null:
+		var press: InputEventMouseButton = InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.position = on_table
+		press.global_position = on_table
+		press.pressed = true
+		root.push_input(press, true)
+		_check(ui.mouse_aiming, "3D: pressing on the table enters cue mode at once")
+		var release: InputEventMouseButton = press.duplicate()
+		release.pressed = false
+		root.push_input(release, true)
+		await _frames(2)
+		_check(ui.mouse_aiming, "3D: releasing the button keeps cue mode")
+		# ヘッドレスではマウスを固定できない: 待っても終わらず、カーソルを見せたまま続ける
+		await create_timer(UIController.CAPTURE_TIMEOUT + 0.3).timeout
+		_check(ui.mouse_aiming and ui.cue_mode_uncaptured, "3D: cue mode continues without the pointer lock")
+		var aim_now: Vector2 = ui.aim_direction
+		var move: InputEventMouseMotion = InputEventMouseMotion.new()
+		move.position = on_table
+		move.relative = Vector2(40.0, 0.0)
+		move.screen_relative = Vector2(40.0, 0.0)
+		root.push_input(move, true)
+		await _frames(1)
+		_check(ui.aim_direction != aim_now, "3D: moving the mouse turns the cue without the lock")
+		_click(on_table)
+		await _frames(2)
+		_check(not ui.mouse_aiming and not ui.cue_mode_uncaptured, "3D: a click leaves cue mode")
+
 	# Shift の俯瞰中はマップ表示を隠す(3D)
 	await _frames(2)
 	_check(not view.map_suppressed, "3D: map shown normally")
