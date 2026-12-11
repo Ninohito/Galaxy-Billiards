@@ -348,6 +348,8 @@ func _process(delta: float) -> void:
 		button.disabled = spin_locked
 	var can_adjust: bool = _can_adjust_elevation()
 	_elevation_view.set_available(can_adjust)
+	# ショット中は角度の図を半透明に(右下の台が見えるように。ユーザー指示)
+	_elevation_view.set_dimmed(_stroke.is_active() or _physics.is_any_moving())
 	for button in _elevation_buttons:
 		button.disabled = not can_adjust
 	_shoot_button.disabled = not can_shoot

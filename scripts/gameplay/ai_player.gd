@@ -17,6 +17,10 @@ const LEVEL_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 
 ## 強さの段階ごとの値。
 ##  aim_sd: 照準の誤差(度、正規分布の標準偏差)、power_sd: 強さの誤差(割合)
+##  power_bias: 打つときに強さを平均でこの割合だけ強める(よわい・ふつうは少し強く打ってしまう。ユーザー指示)
+##  pocket_speed: 狙う球をポケットへこの速さ(px/s、縮尺1.0)で入れるつもりで強さを決める(口でちょうど止まる強さだと、
+##    少しずれただけで手前で止まるため。ユーザー指示)。pocket_speed_min: 考えるときに、これより遅く入るショットは
+##    「やっと届く」として確実に入るとは見なさない(強めて打ち直す)
 ##  pockets: やさしい順に入れてみるポケットの数の上限(確実に入るものが見つかれば残りは試さない)。refine_pockets は使っていない
 ##  power_scales / spins: 次の位置を比べるときの強さの倍率・撞点の縦
 ##  position_weight: 次の位置をどれだけ重んじるか、safety_weight: 守りをどれだけ重んじるか
@@ -28,21 +32,21 @@ const LEVEL_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 ##  jump_pockets / jump_tries / jump_angles / jump_powers: 手前が塞がれたときジャンプで試すポケットの数・1つあたりの数・角度・強さ
 const PARAMS: Dictionary = {
 	Level.EASY: {
-		"aim_sd": 0.8, "power_sd": 0.05, "pockets": 2, "refine_pockets": 0, "power_scales": [], "spins": [],
+		"aim_sd": 0.8, "power_sd": 0.05, "power_bias": 0.08, "pocket_speed": 170.0, "pocket_speed_min": 120.0, "pockets": 2, "refine_pockets": 0, "power_scales": [], "spins": [],
 		"position_weight": 0.0, "safety_weight": 0.0, "safety_powers": [0.6, 0.9],
 		"robust_checks": 1, "robust_deg": 0.0, "break_power": 1.6, "place_cue": false,
 		"jump_pockets": 0, "jump_tries": 0, "jump_angles": [], "jump_powers": [],
 		"rich_power_scales": [], "rich_spins_y": [], "rich_spins_x": [],
 	},
 	Level.NORMAL: {
-		"aim_sd": 0.28, "power_sd": 0.025, "pockets": 4, "refine_pockets": 2, "power_scales": [0.8, 1.25],
+		"aim_sd": 0.28, "power_sd": 0.025, "power_bias": 0.05, "pocket_speed": 150.0, "pocket_speed_min": 110.0, "pockets": 4, "refine_pockets": 2, "power_scales": [0.8, 1.25],
 		"spins": [0.0, -0.6, 0.6], "position_weight": 0.7, "safety_weight": 0.6,
 		"safety_powers": [0.5, 0.8], "robust_checks": 4, "robust_deg": 0.4, "break_power": 1.85, "place_cue": true,
 		"jump_pockets": 2, "jump_tries": 2, "jump_angles": [35.0, 45.0, 55.0, 65.0], "jump_powers": [1.4, 1.6, 1.8, 2.0],
 		"rich_power_scales": [0.9, 1.1], "rich_spins_y": [-0.3, 0.3, 0.85], "rich_spins_x": [-0.5, 0.0, 0.5],
 	},
 	Level.HARD: {
-		"aim_sd": 0.15, "power_sd": 0.015, "pockets": 5, "refine_pockets": 3, "power_scales": [0.75, 1.3],
+		"aim_sd": 0.15, "power_sd": 0.015, "power_bias": 0.0, "pocket_speed": 135.0, "pocket_speed_min": 115.0, "pockets": 5, "refine_pockets": 3, "power_scales": [0.75, 1.3],
 		"spins": [0.0, -0.7, 0.4, 0.85], "position_weight": 1.0, "safety_weight": 1.0,
 		"safety_powers": [0.45, 0.75], "robust_checks": 6, "robust_deg": 0.3, "break_power": 2.0, "place_cue": true,
 		"jump_pockets": 3, "jump_tries": 3, "jump_angles": [35.0, 45.0, 55.0, 65.0], "jump_powers": [1.3, 1.5, 1.7, 1.85, 2.0],
@@ -281,7 +285,9 @@ func with_error(planned: ShotData, p: Dictionary) -> ShotData:
 	var data: ShotData = ShotData.new()
 	data.aim_direction = planned.aim_direction.rotated(deg_to_rad(rng.randfn(0.0, float(p["aim_sd"]))))
 	var limit: float = CueType.default_power_limit(planned.cue_kind)
-	data.power = clampf(planned.power * (1.0 + rng.randfn(0.0, float(p["power_sd"]))), 0.05, limit)
+	# 強めにぶれるのは普通のショットだけ(ジャンプは跳ぶ高さ、ブレイクは上限で決まっているため)
+	var bias: float = float(p.get("power_bias", 0.0)) if planned.cue_kind == CueType.Kind.PLAY else 0.0
+	data.power = clampf(planned.power * (1.0 + bias + rng.randfn(0.0, float(p["power_sd"]))), 0.05, limit)
 	data.spin_x = planned.spin_x
 	data.spin_y = planned.spin_y
 	data.cue_elevation = planned.cue_elevation

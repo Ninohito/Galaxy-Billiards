@@ -192,9 +192,13 @@ func _ui_checks() -> void:
 	var data: ShotData = ui.build_shot_data()
 	data.power = 0.3
 	(main.get_node("ShotController") as ShotController).fire(data)
+	await _frames(20)
+	var shot_alpha: float = view.current_alpha()
 	while evaluated[0] < 1:
 		await process_frame
-	await _frames(3)
+	await _frames(30)
+	_check(view.is_shown() and shot_alpha <= CueElevationView.SHOT_ALPHA + 0.01 and is_equal_approx(view.current_alpha(), 1.0),
+			"the angle diagram is translucent during the shot (%.2f) and opaque again after (%.2f)" % [shot_alpha, view.current_alpha()])
 	ui._end_mouse_aim()
 	ui._enter_refrain(1)
 	await _frames(3)
