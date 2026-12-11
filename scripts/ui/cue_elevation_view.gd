@@ -27,6 +27,8 @@ const ARC_R: float = 24.0
 const TIP_WIDTH: float = 3.0
 const BUTT_WIDTH: float = 7.0
 const FADE_RATE: float = 6.0
+## ショット中(ストローク〜ボールが止まるまで)の不透明度(ユーザー指示: 右下の台のボールが見えるように半透明にする)。
+const SHOT_ALPHA: float = 0.3
 ## これより小さい角度(度)は水平とみなして消す。
 const SHOW_MIN_DEG: float = 0.5
 ## 図の領域(パネルの中の左端からの位置と幅)。左は見出しと数値。
@@ -42,6 +44,7 @@ var _colors: Dictionary = CueRenderer.colors_for(CueType.Kind.PLAY)
 var _tip_y: float = 0.0
 var _shown: float = 0.0
 var _available: bool = false
+var _dimmed: bool = false
 var _frame: Panel
 var _tab_title: Label
 var _title: Label
@@ -102,6 +105,16 @@ func set_available(value: bool) -> void:
 	_available = value
 
 
+## ショット中か(true の間は全体を SHOT_ALPHA まで薄くする)。
+func set_dimmed(value: bool) -> void:
+	_dimmed = value
+
+
+## 全体の不透明度(テスト・確認用)。
+func current_alpha() -> float:
+	return modulate.a
+
+
 ## キューの角度(度)。0 なら図は消える。
 func set_elevation(degrees: float) -> void:
 	if is_equal_approx(degrees, _elevation):
@@ -144,6 +157,7 @@ func tip_contact_offset() -> Vector2:
 func _process(delta: float) -> void:
 	var goal: float = 1.0 if _elevation >= SHOW_MIN_DEG else 0.0
 	_shown = move_toward(_shown, goal, FADE_RATE * delta)
+	modulate.a = move_toward(modulate.a, SHOT_ALPHA if _dimmed else 1.0, FADE_RATE * delta)
 	_apply_fade()
 
 
