@@ -42,6 +42,11 @@ const RICH_QUALITY: float = 0.5
 const RICH_MAX_POCKETS: int = 2
 ## 全周に探すときの向きの数。
 const RESCUE_DIRECTIONS: int = 32
+## 狙う球がポケットへ入る速さ(px/s)が params["pocket_speed_min"] より遅い「やっと届く」入り方の減点。
+## 入っても POT_SCORE_LIMIT 未満になるので、確実に入るとは見なさない(照準や強さが少しずれると口の手前で止まるため。ユーザー指示)。
+const SLOW_POT_PENALTY: float = 61.0
+## やさしい順に入れている間に「やっと届く」入り方だったとき、強さをこの倍率にしてすぐ打ち直す。
+const SLOW_POT_BOOST: float = 1.3
 
 enum Stage { EASY_POT, POSITION, RICH, TOUCH, RESCUE, VERIFY }
 
@@ -72,6 +77,8 @@ var _sim_balls: Array[BallState] = []
 var _sim_steps: int = 0
 var _first_contact: int = -1
 var _pocketed: Array[int] = []
+## シミュレーション中に、球がポケットへ入ったときの速さ(id -> px/s)。
+var _entry_speed: Dictionary = {}
 var _done: bool = true
 ## start_single で、渡したショットを1本だけ打って点を付ける(振り返りで、プレイヤーのショットの点を求める)。
 var _single: bool = false
@@ -83,6 +90,7 @@ func _init(world: BilliardPhysicsWorld, rng: RandomNumberGenerator) -> void:
 	_world.set_process(false)
 	_world.balls_collided.connect(_on_collided)
 	_world.ball_pocketed.connect(_on_pocketed)
+	_world.pocket_entered.connect(_on_pocket_entered)
 
 
 ## 考え始める。balls: 今の盤面(写して使う。元は変えない)、p: 強さの段階ごとの値(AiPlayer.PARAMS)。
@@ -449,7 +457,7 @@ func _touch_candidates() -> Array[Dictionary]:
 	out.append_array(_safety_candidates())
 	for r in _results:
 		var d: ShotData = r["data"]
-		if r["kind"] == "pot" and bool(r["legal"]) and (r["pocketed"] as Array).is_empty() \
+		if r["kind"] == "pot" and bool(r["legal"]) and ((r["pocketed"] as Array).is_empty() or bool(r.get("slow_pot", false))) \
 				and d.cue_kind == CueType.Kind.PLAY and d.power < MAX_POWER and is_zero_approx(d.spin_y):
 			out.append(_candidate(d.aim_direction, minf(d.power * 1.4, MAX_POWER), 0.0, "pot", int(r["pocket"])))
 	# どのポケットも1本目では入らなかった: 狙いやすいポケット(最大 RICH_MAX_POCKETS)で強さと撞点の縦を変えてみる(横は使わない)
@@ -668,18 +676,19 @@ func pot_geometry(cue_pos: Vector2, obj: BallState, pocket_index: int, ignore_cu
 		"aim": approach / cue_dist,
 		"ghost": ghost,
 		"cut": cut,
-		"power": _power_to_reach(cue_dist, obj_dist, cut),
+		"power": _power_to_reach(cue_dist, obj_dist, cut, float(params.get("pocket_speed", 0.0)) * TableGeometry.WORLD_SCALE),
 		"quality": quality,
 		"pocket": pocket_index,
 	}
 
 
-## 手球が cue_dist 進んで的球に当たり、的球が obj_dist 先のポケットまで届く強さの目安(少し余裕を持たせる)。
-static func _power_to_reach(cue_dist: float, obj_dist: float, cut_deg: float) -> float:
+## 手球が cue_dist 進んで的球に当たり、的球が obj_dist 先のポケットへ速さ arrive_speed(px/s)で入る強さの目安
+## (少し余裕を持たせる)。arrive_speed = 0 なら口でちょうど止まる強さ。
+static func _power_to_reach(cue_dist: float, obj_dist: float, cut_deg: float, arrive_speed: float = 0.0) -> float:
 	var r: float = TableGeometry.BALL_RADIUS
 	var rolling: float = FrictionModel.ROLLING_DECELERATION
-	# 的球: 当たった直後は滑って速さの約2/7を失い、その後転がって止まる
-	var roll_speed: float = sqrt(2.0 * rolling * (obj_dist + r * 4.0))
+	# 的球: 当たった直後は滑って速さの約2/7を失い、その後転がって口へ arrive_speed で入る
+	var roll_speed: float = sqrt(arrive_speed * arrive_speed + 2.0 * rolling * (obj_dist + r * 4.0))
 	var obj_speed: float = roll_speed * 7.0 / 5.0
 	var cue_at_contact: float = obj_speed / maxf(cos(deg_to_rad(cut_deg)), 0.25)
 	# 手球: 滑りと転がりの間くらいの減速で cue_dist 進む
@@ -707,6 +716,7 @@ func _begin_sim(candidate: Dictionary) -> void:
 	_sim_steps = 0
 	_first_contact = -1
 	_pocketed.clear()
+	_entry_speed.clear()
 	var data: ShotData = candidate["data"]
 	var shot: Dictionary = ShotController.shot_state(data.aim_direction, data.power, data.spin_x, data.spin_y,
 			data.cue_elevation, data.cue_kind)
@@ -725,8 +735,14 @@ func _finish_sim() -> void:
 	r["pocketed"] = objects
 	r["cue_pocketed"] = cue_down
 	r["legal"] = legal
+	# 狙う球が入ったが、口へ入る速さが遅い(やっと届いた)
+	var slow_pot: bool = legal and objects.has(target_id) \
+			and float(_entry_speed.get(target_id, INF)) < float(params.get("pocket_speed_min", 0.0)) * TableGeometry.WORLD_SCALE
+	r["slow_pot"] = slow_pot
 	_last_quality = 0.0
 	r["score"] = _score(legal, objects)
+	if slow_pot and not objects.has(NineBallRules.NINE_BALL_ID):
+		r["score"] = float(r["score"]) - SLOW_POT_PENALTY
 	r["quality"] = _last_quality
 	# ジャンプは同じくらいなら普通のショットを選ぶ(難しいので)
 	if (r["data"] as ShotData).cue_kind == CueType.Kind.JUMP and legal:
@@ -740,6 +756,15 @@ func _finish_sim() -> void:
 		return
 	_results.append(r)
 	var index: int = _results.size() - 1
+	# やさしい順に入れている間: やっと届いただけなら、強めてすぐ打ち直す
+	var d: ShotData = r["data"]
+	if stage == Stage.EASY_POT and r["kind"] == "pot" and slow_pot and not bool(r.get("boosted", false)) \
+			and d.cue_kind == CueType.Kind.PLAY and d.power < MAX_POWER:
+		var again: Dictionary = _candidate(d.aim_direction, minf(d.power * SLOW_POT_BOOST, MAX_POWER), d.spin_y, "pot",
+				int(r["pocket"]), d.cue_kind, d.cue_elevation, d.spin_x)
+		again["boosted"] = true
+		_queue.push_front(again)
+		return
 	# やさしい順に入れている間: 入ったらすぐ確かめる(確かめない段階なら、そのまま確実に入るとみなす)
 	if stage == Stage.EASY_POT and r["kind"] == "pot" and legal and objects.has(target_id):
 		if int(params.get("robust_checks", 0)) > 0:
@@ -758,6 +783,11 @@ func _on_collided(a: int, b: int) -> void:
 		_first_contact = b
 	elif b == 0 and a >= 1:
 		_first_contact = a
+
+
+func _on_pocket_entered(id: int, speed: float) -> void:
+	if not _entry_speed.has(id):
+		_entry_speed[id] = speed
 
 
 func _on_pocketed(id: int) -> void:

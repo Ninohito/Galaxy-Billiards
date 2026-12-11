@@ -23,6 +23,11 @@ func _init() -> void:
 
 
 func _run() -> void:
+	# `-- rates` で AI の成功率の表だけ(調整中に速く回すため)
+	if OS.get_cmdline_user_args().has("rates"):
+		_planner_rates()
+		quit()
+		return
 	_rules_table()
 	_break_patterns()
 	_planner_rates()
@@ -150,6 +155,9 @@ func _planner_rates() -> void:
 		var no_touch: int = 0
 		var scratch: int = 0
 		var trial_pots: int = 0
+		var trial_short: int = 0
+		var entry_sum: float = 0.0
+		var entry_n: int = 0
 		var trials_total: int = 0
 		var made: int = 0
 		var fouls: int = 0
@@ -193,6 +201,11 @@ func _planner_rates() -> void:
 					scratch += 1
 				elif not (trial["pocketed"] as Array).is_empty():
 					trial_pots += 1
+				if bool(trial["short"]):
+					trial_short += 1
+				if float(trial["entry_speed"]) >= 0.0:
+					entry_sum += float(trial["entry_speed"])
+					entry_n += 1
 			var shot: ShotData = player.with_error(data, p)
 			var result: Dictionary = _play(check_world, board, shot)
 			var legal: bool = result["first"] == target and not result["cue_down"]
@@ -203,8 +216,9 @@ func _planner_rates() -> void:
 			elif not (result["pocketed"] as Array).is_empty():
 				made += 1
 				jump_made += 1 if is_jump else 0
-		print("  %-6s%s pot %4.1f%% no-touch %4.1f%% scratch %4.1f%% (of %d tries)" % [AiPlayer.LEVEL_NAMES[level], " slow" if slow else "     ",
-				100.0 * trial_pots / trials_total, 100.0 * no_touch / trials_total, 100.0 * scratch / trials_total, trials_total])
+		print("  %-6s%s pot %4.1f%% no-touch %4.1f%% scratch %4.1f%% short %4.1f%% entry %3.0f px/s (of %d tries)" % [AiPlayer.LEVEL_NAMES[level], " slow" if slow else "     ",
+				100.0 * trial_pots / trials_total, 100.0 * no_touch / trials_total, 100.0 * scratch / trials_total,
+				100.0 * trial_short / trials_total, entry_sum / maxf(float(entry_n), 1.0) / TableGeometry.WORLD_SCALE, trials_total])
 		print("  %-6s made %2d%%  foul %2d%%  (planned: pocket %2d%% foul %2d%%)  jumps %d (in %d)  candidates %.1f  think avg %.0f ms max %.0f ms" % [
 				AiPlayer.LEVEL_NAMES[level], roundi(100.0 * made / BOARDS), roundi(100.0 * fouls / BOARDS),
 				roundi(100.0 * planned_made / BOARDS), roundi(100.0 * planned_foul / BOARDS), jumps, jump_made, float(candidates) / BOARDS, usec / 1000.0 / BOARDS, max_usec / 1000.0])
@@ -316,8 +330,11 @@ func _play(world: BilliardPhysicsWorld, board: Array[BallState], data: ShotData)
 			elif b == 0 and a >= 1:
 				first[0] = a
 	var on_pocket: Callable = func(id: int) -> void: pocketed.append(id)
+	var entry: Dictionary = {}
+	var on_enter: Callable = func(id: int, speed: float) -> void: entry[id] = speed
 	world.balls_collided.connect(on_hit)
 	world.ball_pocketed.connect(on_pocket)
+	world.pocket_entered.connect(on_enter)
 	var shot: Dictionary = ShotController.shot_state(data.aim_direction, data.power, data.spin_x, data.spin_y,
 			data.cue_elevation, data.cue_kind)
 	world.set_ball_velocity(0, shot["velocity"], shot["spin"], shot["side_spin"], shot["vertical_velocity"])
@@ -327,11 +344,20 @@ func _play(world: BilliardPhysicsWorld, board: Array[BallState], data: ShotData)
 		steps += 1
 	world.balls_collided.disconnect(on_hit)
 	world.ball_pocketed.disconnect(on_pocket)
+	world.pocket_entered.disconnect(on_enter)
 	var objects: Array[int] = []
 	for id in pocketed:
 		if id != 0:
 			objects.append(id)
-	return {"first": first[0], "cue_down": pocketed.has(0), "pocketed": objects}
+	# 狙う球(最初に当てた球)が、どこかのポケットの口から2直径以内で止まったか(弱すぎて届かなかった)
+	var short: bool = false
+	var hit: BallState = world.get_ball(first[0]) if first[0] >= 1 else null
+	if hit != null and not hit.is_pocketed:
+		for pocket in RailGeometry.build_pockets():
+			if hit.position.distance_to(pocket.mouth_center) < TableGeometry.BALL_RADIUS * 4.0:
+				short = true
+	return {"first": first[0], "cue_down": pocketed.has(0), "pocketed": objects, "short": short,
+			"entry_speed": float(entry.get(first[0], -1.0))}
 
 
 var _evaluated: Array = []
