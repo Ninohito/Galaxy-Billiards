@@ -14,11 +14,13 @@ const PICK_MARGIN: float = 4.0 * TableGeometry.WORLD_SCALE
 @onready var _tag: BallSelectionTag = $"../Table/SelectionTag"
 @onready var _view_mode: ViewModeController = $"../ViewModeController"
 @onready var _view3d: TableView3D = $"../View3D/SubViewport/TableView3D"
+@onready var _ui: UIController = get_node_or_null("../GameUI") as UIController
 
 
 func _process(_delta: float) -> void:
 	# 動いている間と、3Dのキュー操作モード(カーソルを画面に固定)の間は出さない
-	if _physics.is_any_moving() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	var cue_mode: bool = _ui != null and _ui.mouse_aiming
+	if _physics.is_any_moving() or cue_mode or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_tag.clear()
 		return
 
