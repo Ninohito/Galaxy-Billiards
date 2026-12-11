@@ -33,6 +33,8 @@ extends Resource
 @export var max_elevation_deg: float = 80.0
 ## キューの角度(度)の初期値(ラックを組んだとき)。
 @export var default_elevation_deg: float = 0.0
+## 角度の図を右クリックしたときの角度(度)。今の角度が i 番目なら次へ、どれでもなければ最初へ。空なら何もしない。
+@export var elevation_presets: PackedFloat32Array = PackedFloat32Array([0.0])
 ## ジャンプ: 立てたキューが手球を台へ押し付けた速さ(初速 × sinθ)のうち、台で跳ね返って上向きになる割合。
 @export var jump_lift: float = 0.3
 

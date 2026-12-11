@@ -715,6 +715,15 @@ func _build_elevation_view() -> void:
 	up.pressed.connect(func() -> void: _step_elevation(ELEVATION_BUTTON_STEP_DEG))
 	_elevation_buttons = [down, up]
 	_elevation_view.set_buttons(down, up)
+	_elevation_view.preset_requested.connect(_apply_elevation_preset)
+
+
+## 角度の図の右クリック: PLAY は 0° に戻す、JUMP は 30° ⇔ 60°(ユーザー指示。CueSpec.elevation_presets)。
+func _apply_elevation_preset() -> void:
+	if not _can_adjust_elevation():
+		return
+	var target: float = CueType.next_elevation_preset(cue_kind, cue_elevation())
+	_elevations[cue_kind] = clampf(target, 0.0, CueType.max_elevation(cue_kind))
 
 
 ## キューの角度を変えられるか(矢印ボタン・W/S キー)。キュー操作モードでなくてもよい(SPIN の矢印と同じ)。

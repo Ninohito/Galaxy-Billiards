@@ -136,6 +136,40 @@ func _ui_checks() -> void:
 	ui._elevation_buttons[0].pressed.emit()
 	ui._elevation_buttons[0].pressed.emit()
 	_check(ui.cue_elevation() == 0.0, "S and the down arrow lower the cue (not below level)")
+	# 角度の枠の右クリック: PLAY は 0° に戻す、JUMP は 30° ⇔ 60°
+	var right_click: InputEventMouseButton = InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	ui._elevations[CueType.Kind.PLAY] = 42.0
+	ui._elevation_view._on_frame_input(right_click)
+	_check(ui.cue_elevation() == 0.0, "right-click on the angle frame resets the PLAY cue to level")
+	# 実際の入力としても枠に届く(ほかの UI に取られない)
+	ui._elevations[CueType.Kind.PLAY] = 42.0
+	await _frames(12)
+	var frame_center: Vector2 = ui._elevation_view._frame.get_global_rect().get_center()
+	var routed: InputEventMouseButton = right_click.duplicate()
+	routed.position = frame_center
+	routed.global_position = frame_center
+	root.push_input(routed, true)
+	var routed_up: InputEventMouseButton = routed.duplicate()
+	routed_up.pressed = false
+	root.push_input(routed_up, true)
+	await _frames(2)
+	_check(ui.cue_elevation() == 0.0, "a real right-click on the angle frame reaches it")
+	ui.set_cue_kind(CueType.Kind.JUMP)
+	await _frames(12)
+	var jump_seen: Array[float] = []
+	ui._elevations[CueType.Kind.JUMP] = 30.0
+	for i in range(3):
+		ui._elevation_view._on_frame_input(right_click)
+		jump_seen.append(ui.cue_elevation())
+	ui._elevations[CueType.Kind.JUMP] = 45.0
+	ui._elevation_view._on_frame_input(right_click)
+	jump_seen.append(ui.cue_elevation())
+	_check(jump_seen == [60.0, 30.0, 60.0, 30.0], "right-click switches JUMP between 30 and 60 (other angles go to 30): %s" % [jump_seen])
+	ui._elevations[CueType.Kind.JUMP] = CueType.default_elevation(CueType.Kind.JUMP)
+	ui.set_cue_kind(CueType.Kind.PLAY)
+	await _frames(12)
 	var x0: float = ui.spin_x
 	ui._unhandled_input(_key(KEY_D))
 	ui._unhandled_input(_key(KEY_D, true))
