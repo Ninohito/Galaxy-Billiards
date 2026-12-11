@@ -43,6 +43,7 @@ static func _builtin_specs() -> Dictionary:
 	brk.side_spin_scale = 1.0
 	brk.squirt_deg = 3.0
 	brk.max_elevation_deg = 0.0
+	brk.elevation_presets = PackedFloat32Array()
 	brk.jump_lift = 0.0
 	brk.length_scale = 1.03
 	brk.thickness_scale = 1.2
@@ -78,6 +79,7 @@ static func _builtin_specs() -> Dictionary:
 	jump.squirt_deg = 3.5
 	jump.max_elevation_deg = 70.0
 	jump.default_elevation_deg = 30.0
+	jump.elevation_presets = PackedFloat32Array([30.0, 60.0])  # 右クリックで 30° ⇔ 60°(ユーザー指示)
 	jump.jump_lift = 0.6
 	jump.aim_table_line_only = true
 	jump.length_scale = 0.72
@@ -177,6 +179,17 @@ static func max_elevation(kind: Kind) -> float:
 
 static func default_elevation(kind: Kind) -> float:
 	return spec(kind).default_elevation_deg
+
+
+## 角度の図を右クリックしたときの、次の角度(度)。決まっていなければ current のまま。
+static func next_elevation_preset(kind: Kind, current: float) -> float:
+	var presets: PackedFloat32Array = spec(kind).elevation_presets
+	if presets.is_empty():
+		return current
+	for i in range(presets.size()):
+		if absf(current - presets[i]) < 0.5:
+			return presets[(i + 1) % presets.size()]
+	return presets[0]
 
 
 static func jump_lift(kind: Kind) -> float:

@@ -9,6 +9,9 @@ extends Control
 ## 撞点は手球の上の印で示し、手球の中心を通るキューの向きの点線と比べて上下がわかる(横から見るので縦だけ。横は SPIN モジュール)。撞点はキューに垂直な面の中で取る(3Dと同じ)。
 ## 置き場所と見た目(モジュールと同じ枠)は UIController が決める。
 
+## 枠を右クリックした(角度を決まった値へ。PLAY は 0°、JUMP は 30° ⇔ 60°)。
+signal preset_requested
+
 const TEXT_COLOR: Color = Color(1, 0.92, 0.3, 1)
 const DIM_COLOR: Color = Color(0.75, 0.68, 0.2, 1)
 const LINE_COLOR: Color = Color(0.2, 0.55, 0.3, 1)
@@ -55,7 +58,9 @@ var _diagram: Control
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame = Panel.new()
-	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 右クリックだけ受け取る(左クリックは受け取らず、後ろの台へ通す)
+	_frame.mouse_filter = Control.MOUSE_FILTER_PASS
+	_frame.gui_input.connect(_on_frame_input)
 	add_child(_frame)
 	_tab_title = _make_label(Rect2(58.0, 57.0, 60.0, 21.0), "ANGLE", TEXT_COLOR)
 	_tab_title.theme_type_variation = &"HeadingLabel"
@@ -82,6 +87,16 @@ func _make_label(rect: Rect2, text: String, color: Color) -> Label:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(label)
 	return label
+
+
+func _on_frame_input(event: InputEvent) -> void:
+	var button: InputEventMouseButton = event as InputEventMouseButton
+	# キュー操作モード(マウス固定)中の右ドラッグは視点を動かす操作なので取らない
+	if button == null or button.button_index != MOUSE_BUTTON_RIGHT or not button.pressed \
+			or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or not _available:
+		return
+	preset_requested.emit()
+	_frame.accept_event()
 
 
 ## 枠の見た目(モジュールと同じ)。
