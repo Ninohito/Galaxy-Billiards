@@ -50,11 +50,11 @@ msgstr "手球を移動中  クリック:置く"
 msgid "IN HAND  CLICK CUE BALL"
 msgstr "フリーボール  手球をクリック"
 
-msgid "CUE  DRAG:SPIN  MID:PIVOT"
-msgstr "キュー  ドラッグ:撞点  中:支点"
+msgid "CUE  WASD/DRAG:SPIN"
+msgstr "キュー  WASD/ドラッグ:撞点"
 
-msgid "VIEW  MID-DRAG  CLICK:CUE"
-msgstr "視点  中ドラッグ  クリック:キュー"
+msgid "VIEW  R-DRAG:TURN  CLICK:CUE"
+msgstr "視点  右ドラッグ  クリック:キュー"
 
 msgid "MAP  CLICK TABLE: 3D CUE"
 msgstr "マップ  台をクリック:3Dキュー"
@@ -245,17 +245,65 @@ msgstr "軌跡 ON"
 msgid "TRAIL OFF"
 msgstr "軌跡 OFF"
 
-msgid "SLOW (SOON)"
-msgstr "スロー(予定)"
+msgid "SLOW OFF"
+msgstr "スロー オフ"
 
-msgid "STEP (SOON)"
-msgstr "コマ送り(予定)"
+msgid "SLOW 1/%d"
+msgstr "スロー 1/%d"
 
-msgid "MARKS (SOON)"
-msgstr "印(予定)"
+msgid "PAUSE (P)"
+msgstr "一時停止 (P)"
 
-msgid "LAYOUT (SOON)"
-msgstr "配置(予定)"
+msgid "RESUME (P)"
+msgstr "再開 (P)"
+
+msgid "STEP (.)"
+msgstr "コマ送り (.)"
+
+msgid "LAYOUT"
+msgstr "配置"
+
+msgid "SLOW MOTION"
+msgstr "スロー再生(等速→1/2→1/4)"
+
+msgid "PAUSE / RESUME (P)"
+msgstr "一時停止 / 再開 (P)"
+
+msgid "STEP ONE FRAME WHILE PAUSED (.)"
+msgstr "一時停止中に1コマ進める (.)"
+
+msgid "SAVE / LOAD LAYOUTS"
+msgstr "配置の保存・読み込み"
+
+msgid "SAVE"
+msgstr "保存"
+
+msgid "LOAD"
+msgstr "読み込む"
+
+msgid "DELETE"
+msgstr "削除"
+
+msgid "FREE PLACEMENT (PLANNED)"
+msgstr "ボールを自由に置く(予定)"
+
+msgid "LAYOUT %d"
+msgstr "配置 %d"
+
+msgid "%d BALLS"
+msgstr "残り%d球"
+
+msgid "EMPTY"
+msgstr "空き"
+
+msgid "LOAD IS NOT AVAILABLE IN TRY PRACTICE."
+msgstr "TRY の練習中は読み込めません。"
+
+msgid "LOAD REPLACES THE PRACTICE TIMELINE."
+msgstr "読み込むと、練習のタイムラインは\n置き換わります。"
+
+msgid "LOAD STARTS REFRAIN FROM THE LAYOUT."
+msgstr "読み込むと、その配置から\nリフレインの練習が始まります。"
 
 msgid "REPLAY %d/%d"
 msgstr "リプレイ %d/%d"
@@ -392,8 +440,8 @@ msgstr "角度"
 msgid "%d deg"
 msgstr "%d度"
 
-msgid "CUE  DRAG:SPIN  MID:TURN/ANGLE"
-msgstr "キュー  ドラッグ:撞点  中:支点/角度"
+msgid "CUE  WASD:SPIN  Q/E:ANGLE"
+msgstr "キュー  WASD:撞点  Q/E:角度"
 
 # AI 対戦・タイトル画面
 msgid "YOU %d - %d CPU"
@@ -599,3 +647,15 @@ msgstr "練習: %s"
 
 msgid "BACK TO REVIEW"
 msgstr "振り返りに戻る"
+
+msgid "PASS TURN"
+msgstr "手番を渡す"
+
+msgid "TURNS: ON"
+msgstr "交代制: オン"
+
+msgid "TURNS: OFF"
+msgstr "交代制: オフ"
+
+msgid "CPU: %s"
+msgstr "CPU: %s"

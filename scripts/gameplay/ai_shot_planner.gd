@@ -16,7 +16,11 @@ extends RefCounted
 ##  6) 確かめ(VERIFY): 選ぶ候補がまだ確かめていなければ確かめ、ずらすとファウルになるなら次の候補を確かめる
 ##     (params["robust_checks"] 回まで)。
 ## 選び方(タッチ優先): 確かめてもファウルにならない > 確かめていない正しいショット > ファウル、の段階で分け、
-##   同じ段階の中で点の高いものを選ぶ。確かめのずらし幅は照準の誤差の2倍か robust_deg の大きいほう。
+##   同じ段階の中で「選ぶ点」(choice_score)の高いものを選ぶ。確かめのずらし幅は照準の誤差の2倍か robust_deg の大きいほう。
+## 選ぶ点(ユーザー指示: お手本になるよう、極端に難しいショットを避け、ジャンプを多用しない。クッション越しに当てるのを増やす):
+##   点から難しさを引いたもの。ジャンプは JUMP_CHOICE_PENALTY を引き(9番を落として勝つときは除く)、ほかに正しく当たる
+##   ショットがあればまず選ばない。極端に薄いカット(THIN_CUT_START_DEG より薄い)と、撞点の端(横・縦)も少し引く。
+##   点そのもの(ファウルかどうかの判定・振り返りの点の差)は変えない。
 ## 点: ファウル -100(9番も落ちたらさらに -30)、9番を正しく落とせば 1000、的球を落とせば 100 + 次の位置の良さ、
 ##   落とさずファウルもしなければ「相手が狙いにくいほど」高い点(守り)。確かめは点を平均する。
 ## advance(予算) を何度も呼んで少しずつ進める(1フレームに使う時間を抑えるため。ブラウザの GDScript は遅い)。
@@ -29,6 +33,18 @@ const STEPS_PER_CHECK: int = 8
 const MAX_CUT_DEG: float = 80.0
 ## ジャンプのショットの点から引く分(普通のショットと同じくらいなら普通のほうを選ぶ)。
 const JUMP_PENALTY: float = 10.0
+## 選ぶとき、ジャンプからさらに引く分(入れるジャンプ(100〜150点)でも、クッション越しや薄めに当てる守り(0〜30点)を選ぶ)。
+const JUMP_CHOICE_PENALTY: float = 150.0
+## 選ぶとき、これより薄いカット(度)で入れるショットから引く(THIN_CUT_MAX_DEG で THIN_CUT_PENALTY)。
+const THIN_CUT_START_DEG: float = 60.0
+const THIN_CUT_MAX_DEG: float = 80.0
+const THIN_CUT_PENALTY: float = 40.0
+## 選ぶとき、撞点の端(横 |x| がこれ以上・縦 |y| がこれ以上)を使うショットから引く分。
+const EDGE_SPIN_X: float = 0.55
+const EDGE_SPIN_Y: float = 0.8
+const EDGE_SPIN_PENALTY: float = 8.0
+## 手前が塞がれているとき、クッションに1回当てる候補の当て先のずらし(球の半径に対する割合)。
+const KICK_OFFSETS: Array[float] = [-0.4, 0.0, 0.4]
 ## 強さの範囲(PLAY キュー)。
 const MIN_POWER: float = 0.25
 const MAX_POWER: float = 1.25
@@ -76,6 +92,8 @@ var _current: Dictionary = {}
 var _sim_balls: Array[BallState] = []
 var _sim_steps: int = 0
 var _first_contact: int = -1
+## 最初に球へ当たる前に、手球がクッションに当たった回数(クッション越しに当てたか)。
+var _rails_before_contact: int = 0
 var _pocketed: Array[int] = []
 ## シミュレーション中に、球がポケットへ入ったときの速さ(id -> px/s)。
 var _entry_speed: Dictionary = {}
@@ -91,6 +109,7 @@ func _init(world: BilliardPhysicsWorld, rng: RandomNumberGenerator) -> void:
 	_world.balls_collided.connect(_on_collided)
 	_world.ball_pocketed.connect(_on_pocketed)
 	_world.pocket_entered.connect(_on_pocket_entered)
+	_world.cushion_hit.connect(_on_cushion_hit)
 
 
 ## 考え始める。balls: 今の盤面(写して使う。元は変えない)、p: 強さの段階ごとの値(AiPlayer.PARAMS)。
@@ -227,9 +246,32 @@ func _best_result() -> Dictionary:
 			continue
 		var rank: int = touch_rank(r)
 		var top_rank: int = touch_rank(top)
-		if rank > top_rank or (rank == top_rank and effective_score(r) > effective_score(top)):
+		if rank > top_rank or (rank == top_rank and choice_score(r) > choice_score(top)):
 			top = r
 	return top
+
+
+## 選ぶ点: 点(確かめの平均)から難しさを引いたもの(上の説明)。
+func choice_score(r: Dictionary) -> float:
+	return effective_score(r) - difficulty(r)
+
+
+## ショットの難しさ(選ぶ点から引く分)。
+func difficulty(r: Dictionary) -> float:
+	var d: ShotData = r["data"]
+	var pocketed: Array = r.get("pocketed", [])
+	var penalty: float = 0.0
+	if d.cue_kind == CueType.Kind.JUMP and not pocketed.has(NineBallRules.NINE_BALL_ID):
+		penalty += JUMP_CHOICE_PENALTY
+	if absf(d.spin_x) >= EDGE_SPIN_X or absf(d.spin_y) >= EDGE_SPIN_Y:
+		penalty += EDGE_SPIN_PENALTY
+	var pocket: int = int(r.get("pocket", -1))
+	var obj: BallState = _ball(target_id)
+	if pocket >= 0 and pocket < _pockets.size() and obj != null and pocketed.has(target_id):
+		var to_pocket: Vector2 = pocket_mouth(pocket) - obj.position
+		var cut: float = rad_to_deg(absf(d.aim_direction.angle_to(to_pocket)))
+		penalty += THIN_CUT_PENALTY * clampf(inverse_lerp(THIN_CUT_START_DEG, THIN_CUT_MAX_DEG, cut), 0.0, 1.0)
+	return penalty
 
 
 ## タッチ優先の段階: 2 = 確かめでずらしても正しく当たった、1 = 正しく当たった(確かめていない)、0 = それ以外。
@@ -280,7 +322,8 @@ func _next_stage() -> void:
 		Stage.RICH:
 			_after_position()
 		Stage.TOUCH:
-			if _has_legal():
+			# ジャンプでしか当たらないなら、クッション2回などもう少し探す(ジャンプは最後の手)
+			if _has_legal(false):
 				stage = Stage.VERIFY
 			else:
 				stage = Stage.RESCUE
@@ -358,20 +401,20 @@ func _next_to_verify() -> int:
 	var verified_best: float = -INF
 	for r in _results:
 		if touch_rank(r) == 2:
-			verified_best = maxf(verified_best, effective_score(r))
+			verified_best = maxf(verified_best, choice_score(r))
 	var best_index: int = -1
 	for i in range(_results.size()):
 		var r: Dictionary = _results[i]
-		if touch_rank(r) != 1 or float(r["score"]) <= verified_best:
+		if touch_rank(r) != 1 or choice_score(r) <= verified_best:
 			continue
-		if best_index < 0 or float(r["score"]) > float(_results[best_index]["score"]):
+		if best_index < 0 or choice_score(r) > choice_score(_results[best_index]):
 			best_index = i
 	return best_index
 
 
-func _has_legal() -> bool:
+func _has_legal(count_jumps: bool = true) -> bool:
 	for r in _results:
-		if bool(r["legal"]):
+		if bool(r["legal"]) and (count_jumps or (r["data"] as ShotData).cue_kind != CueType.Kind.JUMP):
 			return true
 	return false
 
@@ -550,7 +593,10 @@ func _safety_candidates() -> Array[Dictionary]:
 		var point: Vector2 = obj.position + to_obj.orthogonal().normalized() * r * float(offset)
 		for p in powers:
 			out.append(_candidate((point - cue.position).normalized(), float(p), 0.0, "safety", -1))
-	# クッションに1回(4つのクッションに映した狙う球を狙う)
+	# クッションに1回(4つのクッションに映した狙う球を狙う)。まっすぐの道が塞がれていれば、当て先を左右にずらしたもの
+	# と弱めも試す(クッションの摩擦で跳ね返りが少し狭まるので、映した位置そのままでは外れることがある。ユーザー指示:
+	# 塞がれたときはジャンプよりクッション越しに当てる)
+	var blocked: bool = _path_blocked(cue.position, obj.position, [0, obj.ball_id])
 	var size: Vector2 = TableGeometry.PLAYFIELD_SIZE
 	var mirrors: Array[Vector2] = [
 		Vector2(2.0 * r - obj.position.x, obj.position.y),
@@ -558,11 +604,18 @@ func _safety_candidates() -> Array[Dictionary]:
 		Vector2(obj.position.x, 2.0 * r - obj.position.y),
 		Vector2(obj.position.x, 2.0 * (size.y - r) - obj.position.y),
 	]
+	var kick_offsets: Array[float] = [0.0]
+	if blocked:
+		kick_offsets = KICK_OFFSETS
+	var kick_powers: Array = powers if blocked else [powers[powers.size() - 1]]
 	for m in mirrors:
-		var aim: Vector2 = (m - cue.position).normalized()
-		out.append(_candidate(aim, float(powers[powers.size() - 1]), 0.0, "safety", -1))
-	# 狙う球へまっすぐの道が塞がれていれば、跳んで正面に当てる
-	if _path_blocked(cue.position, obj.position, [0, obj.ball_id]):
+		var side: Vector2 = (m - cue.position).orthogonal().normalized()
+		for offset in kick_offsets:
+			var aim: Vector2 = (m + side * r * offset - cue.position).normalized()
+			for p in kick_powers:
+				out.append(_candidate(aim, float(p), 0.0, "safety", -1))
+	# 狙う球へまっすぐの道が塞がれていれば、跳んで正面に当てる(ほかに当たるショットが無いときの最後の手。選ぶ点で大きく引く)
+	if blocked:
 		var contact: Vector2 = obj.position - to_obj / dist * r * 2.0
 		out.append_array(_jump_candidates(cue.position, contact, [0, obj.ball_id], "safety", -1))
 	return out
@@ -715,6 +768,7 @@ func _begin_sim(candidate: Dictionary) -> void:
 	_world.setup(_sim_balls)
 	_sim_steps = 0
 	_first_contact = -1
+	_rails_before_contact = 0
 	_pocketed.clear()
 	_entry_speed.clear()
 	var data: ShotData = candidate["data"]
@@ -732,6 +786,7 @@ func _finish_sim() -> void:
 			objects.append(id)
 	var legal: bool = _first_contact == target_id and not cue_down
 	r["first_contact"] = _first_contact
+	r["kick"] = legal and _rails_before_contact > 0
 	r["pocketed"] = objects
 	r["cue_pocketed"] = cue_down
 	r["legal"] = legal
@@ -783,6 +838,11 @@ func _on_collided(a: int, b: int) -> void:
 		_first_contact = b
 	elif b == 0 and a >= 1:
 		_first_contact = a
+
+
+func _on_cushion_hit(id: int, _speed: float) -> void:
+	if id == 0 and _first_contact == -1:
+		_rails_before_contact += 1
 
 
 func _on_pocket_entered(id: int, speed: float) -> void:

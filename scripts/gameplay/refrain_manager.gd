@@ -31,6 +31,13 @@ signal previous_trails_changed
 signal mode_changed(active: bool)
 ## 本番のショットの履歴が変わった。
 signal history_changed
+## 再生の速さ・一時停止が変わった(ツールバーの表示用)。
+signal playback_changed
+
+## SLOW で順に切り替える再生の速さ(ユーザー指示: 等速 → 1/2 → 1/4)。
+const SLOW_SCALES: Array[float] = [1.0, 0.5, 0.25]
+## STEP(コマ送り)1回で進める時間(秒。固定刻み4つ分)。
+const STEP_SECONDS: float = 4.0 / 120.0
 
 ## 覚えておく本番のショットの数(1〜3つ前を選べる)。
 const HISTORY_SIZE: int = 3
@@ -58,6 +65,10 @@ var position: int = 0
 var attempts: Array[Dictionary] = []
 ## 新しく打ってから REPLAY を押した回数(0 = まだ。n なら attempts[n - 1] を見せている)。
 var replay_step: int = 0
+## SLOW の段階(SLOW_SCALES の位置)。
+var slow_level: int = 0
+## 配置(LAYOUT)から始めたときの盤面(タイムラインが空の間の、今の盤面)。
+var _origin_snapshot: Dictionary = {}
 
 ## タイムラインの先頭から何本が本番のショットか(途中から打ち直すと減る)。
 var _live_steps: int = 0
@@ -95,6 +106,68 @@ func set_trails_visible(value: bool) -> void:
 		return
 	trails_visible = value
 	previous_trails_changed.emit()
+
+
+## SLOW: 再生の速さを 等速 → 1/2 → 1/4 → 等速 と切り替える(モード中のみ)。
+func cycle_slow() -> void:
+	if not mode_active:
+		return
+	slow_level = (slow_level + 1) % SLOW_SCALES.size()
+	_physics.playback_scale = SLOW_SCALES[slow_level]
+	playback_changed.emit()
+
+
+func slow_scale() -> float:
+	return SLOW_SCALES[slow_level]
+
+
+func is_paused() -> bool:
+	return _physics.playback_paused
+
+
+## 一時停止する / 再開する(モード中のみ。止められるかは呼び出し側が確かめる)。
+func set_paused(value: bool) -> void:
+	if not mode_active and value:
+		return
+	if _physics.playback_paused == value:
+		return
+	_physics.set_paused(value)
+	playback_changed.emit()
+
+
+## 一時停止中に STEP_SECONDS だけ進める(コマ送り)。
+func step_frame() -> void:
+	if mode_active and _physics.playback_paused:
+		_physics.request_step(STEP_SECONDS)
+
+
+## REPLAY できるショットがあるか。
+func can_replay() -> bool:
+	return mode_active and not attempts.is_empty()
+
+
+## 配置(LAYOUT)の盤面 snapshot から練習を始める。モード中でなければ REFRAIN モードに入る(live_ui は enter と同じ)。
+## タイムラインは空から始まり、打つとその盤面から打ったショットとして足される(左矢印でこの盤面に戻れる)。
+## 振り返りの TRY では使わない(呼び出し側で確かめる)。始めたら true。
+func start_from_layout(snapshot: Dictionary, live_ui: Dictionary) -> bool:
+	if snapshot.is_empty() or review_mode:
+		return false
+	var entered: bool = not mode_active
+	if entered:
+		_live_snapshot = _game.capture_snapshot()
+		_live_ui = live_ui
+		mode_active = true
+	else:
+		_cancel_flight()
+	timeline = []
+	_live_steps = 0
+	attempts = []
+	replay_step = 0
+	_origin_snapshot = snapshot
+	_go_to(0, {})
+	if entered:
+		mode_changed.emit(true)
+	return true
 
 
 ## index(1 = 1つ前)のショットが履歴にあるか。
@@ -218,7 +291,7 @@ func forward() -> bool:
 ## 打つ前の盤面に戻し、そのショット(timeline と同じ形)を返す(UI が data を打つ)。
 ## 表示する軌跡はそのショットの軌跡になる。スクラッチしても手球はすぐ戻さない。
 func start_replay() -> Dictionary:
-	if not mode_active:
+	if not can_replay():
 		return {}
 	_cancel_flight()
 	replay_step = mini(replay_step + 1, attempts.size())
@@ -255,6 +328,7 @@ func apply() -> Dictionary:
 
 
 func _build_timeline() -> void:
+	_origin_snapshot = {}
 	timeline = []
 	for i in range(history.size() - 1, -1, -1):
 		var entry: Dictionary = history[i]
@@ -273,6 +347,8 @@ func _go_to(p: int, trails: Dictionary) -> void:
 
 
 func _node_snapshot(p: int) -> Dictionary:
+	if timeline.is_empty():
+		return _origin_snapshot
 	if p < timeline.size():
 		return timeline[p]["snapshot"]
 	return timeline[timeline.size() - 1]["result"]
@@ -340,6 +416,11 @@ func _leave_mode() -> void:
 	previous_trails = {}
 	_live_snapshot = {}
 	_live_ui = {}
+	_origin_snapshot = {}
+	# 再生の速さ・一時停止はモードの中だけ
+	slow_level = 0
+	_physics.reset_playback()
+	playback_changed.emit()
 
 
 func _on_pre_shot(snapshot: Dictionary, data: ShotData) -> void:

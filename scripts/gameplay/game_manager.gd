@@ -106,6 +106,7 @@ func setup_balls() -> void:
 	for state in ball_states:
 		var ball: BallRenderer = BALL_SCENE.instantiate() as BallRenderer
 		ball.bind_state(state)
+		ball.playback = _physics
 		_balls_layer.add_child(ball)
 	balls_reset.emit()
 

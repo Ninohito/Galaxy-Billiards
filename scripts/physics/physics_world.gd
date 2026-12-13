@@ -43,6 +43,12 @@ const LANDING_RESTITUTION: float = 0.5
 const LANDING_SETTLE_SPEED: float = 40.0 * TableGeometry.WORLD_SCALE
 
 var balls: Array[BallState] = []
+## 再生の速さ(REFRAIN の SLOW。1 = 等速)。固定刻みの大きさは変えず、1フレームに進める刻みの数だけが変わるので、結果は同じ。
+var playback_scale: float = 1.0
+## 一時停止(REFRAIN の STEP)。止まっている間は request_step の分だけ等速で進む。
+var playback_paused: bool = false
+## 一時停止中に、まだ進める時間(秒)。
+var _step_budget: float = 0.0
 
 var _accumulator: float = 0.0
 var _pockets: Array[PocketShape] = RailGeometry.build_pockets()
@@ -70,7 +76,11 @@ func setup(states: Array[BallState]) -> void:
 
 
 func _process(delta: float) -> void:
-	_accumulator += delta
+	var dt: float = delta * playback_rate()
+	if playback_paused:
+		dt = minf(dt, _step_budget)
+		_step_budget -= dt
+	_accumulator += dt
 	var steps: int = 0
 	while _accumulator >= FIXED_DT and steps < MAX_STEPS_PER_FRAME:
 		step(FIXED_DT)
@@ -78,6 +88,36 @@ func _process(delta: float) -> void:
 		steps += 1
 	if steps >= MAX_STEPS_PER_FRAME:
 		_accumulator = 0.0
+
+
+## 今の進み方(実時間1秒あたりに進む時間)。一時停止中は、コマ送りの残りがあれば 1、無ければ 0。
+func playback_rate() -> float:
+	if playback_paused:
+		return 1.0 if _step_budget > 0.0 else 0.0
+	return playback_scale
+
+
+## 表示側(落ちる動きなど)が使う、このフレームに進んだとみなす時間(秒)。
+func display_delta(delta: float) -> float:
+	return delta * playback_rate()
+
+
+## 一時停止する / 再開する(コマ送りの残りは捨てる)。
+func set_paused(value: bool) -> void:
+	playback_paused = value
+	_step_budget = 0.0
+
+
+## 一時停止中に seconds だけ進める(コマ送り)。
+func request_step(seconds: float) -> void:
+	_step_budget += seconds
+
+
+## 等速・一時停止なしに戻す。
+func reset_playback() -> void:
+	playback_scale = 1.0
+	playback_paused = false
+	_step_budget = 0.0
 
 
 ## 固定時間 dt だけ進める。速いボールがすり抜けないよう内部で分割する。

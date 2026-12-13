@@ -121,21 +121,21 @@ func _ui_checks() -> void:
 	gm.ball_in_hand = false
 	ui.set_cue_kind(CueType.Kind.PLAY)
 	await _swap_done(ui)
-	# 矢印ボタンと W/S(ブラウザ向けの操作): 水平でも縮んだ枠に矢印が出て、押すと立つ。キュー操作モードでなくてよい
+	# 矢印ボタンと E/Q(ブラウザ向けの操作): 水平でも縮んだ枠に矢印が出て、押すと立つ。キュー操作モードでなくてよい
 	await _frames(30)
 	var view0: CueElevationView = ui._elevation_view
 	_check(view0.is_controls_shown() and not view0.is_shown() and ui._elevation_buttons[1].visible,
 			"level PLAY cue: the small ANGLE tab with arrows is shown, the diagram is not")
 	ui._elevation_buttons[1].pressed.emit()
 	_check(is_equal_approx(ui.cue_elevation(), UIController.ELEVATION_BUTTON_STEP_DEG), "the up arrow raises the cue")
-	ui._unhandled_input(_key(KEY_W))
-	ui._unhandled_input(_key(KEY_W, true))
+	ui._unhandled_input(_key(KEY_E))
+	ui._unhandled_input(_key(KEY_E, true))
 	_check(is_equal_approx(ui.cue_elevation(), UIController.ELEVATION_BUTTON_STEP_DEG + 2.0 * UIController.ELEVATION_KEY_STEP_DEG),
-			"W raises the cue (and repeats while held)")
-	ui._unhandled_input(_key(KEY_S))
+			"E raises the cue (and repeats while held)")
+	ui._unhandled_input(_key(KEY_Q))
 	ui._elevation_buttons[0].pressed.emit()
 	ui._elevation_buttons[0].pressed.emit()
-	_check(ui.cue_elevation() == 0.0, "S and the down arrow lower the cue (not below level)")
+	_check(ui.cue_elevation() == 0.0, "Q and the down arrow lower the cue (not below level)")
 	# 角度の枠の右クリック: PLAY は 0° に戻す、JUMP は 30° ⇔ 60°
 	var right_click: InputEventMouseButton = InputEventMouseButton.new()
 	right_click.button_index = MOUSE_BUTTON_RIGHT
@@ -177,6 +177,15 @@ func _ui_checks() -> void:
 	ui._unhandled_input(_key(KEY_A))
 	ui._unhandled_input(_key(KEY_A))
 	_check(is_equal_approx(ui.spin_x, x0), "A moves the tip left")
+	var y0: float = ui.spin_y
+	var elev0: float = ui.cue_elevation()
+	ui._unhandled_input(_key(KEY_W))
+	ui._unhandled_input(_key(KEY_W, true))
+	_check(is_equal_approx(ui.spin_y, y0 + 2.0 * UIController.SPIN_KEY_STEP) and ui.cue_elevation() == elev0,
+			"W moves the tip up (not the cue angle)")
+	ui._unhandled_input(_key(KEY_S))
+	ui._unhandled_input(_key(KEY_S))
+	_check(is_equal_approx(ui.spin_y, y0), "S moves the tip down")
 	# ヘッドレスではマウスを固定できず、次のフレームでキュー操作モードが解ける。同じフレームの中で操作する
 	ui._toggle_mouse_aim()
 	_check(ui.mouse_aiming, "entered cue mode")
