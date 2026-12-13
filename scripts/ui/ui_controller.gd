@@ -28,13 +28,13 @@ extends CanvasLayer
 ##
 ## 3D表示のとき(2つのモード):
 ##   視点モード(既定):
-##     中ボタンドラッグ / トラックパッド2本指 : 手球を中心に視点を回す(左右=回り込み、上下=視点の高さ)。
+##     右ドラッグ / 中ボタンドラッグ / トラックパッド2本指 : 手球を中心に視点を回す(左右=回り込み、上下=視点の高さ)。
 ##     ホイール : 視点の高さ(左右スクロールは回り込み)。↑↓ : 視点の高さ。C : キューの真後ろに戻す。
 ##   拡大・縮小(どちらのモードでも): トラックパッドのピンチ / Ctrl(Cmd)+ホイール / + - キー。俯瞰には効かない。
 ##     台の上をクリック : キュー操作モードへ(AIMモジュールがオレンジ色になり、CUE と表示)。台の外のクリックでは入らない。
 ##     カーソルを合わせた的球には番号タグと NEXT を表示する(BallHover / BallTagOverlay3D、不透明度80%)。
 ##   キュー操作モード(マウスは画面に固定、カーソルは消える。感度は以前の半分):
-##     マウス移動              : 左右 = 手球を中心にキューを回す(照準)、上下 = キュー先端を上下(撞点のY)。
+##     マウス移動              : 左右 = 手球を中心にキューを回す(照準)。上下は何もしない(撞点がずれないように)。
 ##     ドラッグ(左ボタン)      : キューを平行移動 = 撞点(SPIN)を上下左右にずらす。SPINの円と連動。
 ##     中ボタンドラッグ / 2本指 : ブリッジ(アーチ)をキューの中央に置いたつもりで、そこを支点にキューを回す。
 ##                                手元を右へ→先端は左へ(照準と左右の撞点が変わる)、手元を上へ→先端は下へ。
@@ -54,8 +54,8 @@ extends CanvasLayer
 ##
 ## 画面上部: 歯車ボタン = SETTINGS 画面、REFRAIN ボタン = REFRAIN 画面(中身は今後)。開いている間はゲームを一時停止。
 ##
-## SPIN の矢印ボタン : 撞点の X・Y を SPIN_BUTTON_STEP ずつ増減(2D・3Dとも)。A / D キーで撞点の左右(SPIN_KEY_STEP)。
-## キューの角度 : W / S キー、ANGLE の図の矢印ボタン、キュー操作モードの中ボタンの上下ドラッグ(PLAY・JUMP。BREAK は立てられない)。
+## SPIN の矢印ボタン : 撞点の X・Y を SPIN_BUTTON_STEP ずつ増減(2D・3Dとも)。WASD キーで撞点の上下左右(SPIN_KEY_STEP)。
+## キューの角度 : E(立てる)/ Q(寝かせる)キー、ANGLE の図の矢印ボタン、キュー操作モードの中ボタンの上下ドラッグ(PLAY・JUMP。BREAK は立てられない)。
 
 ## 照準が動くために必要な、手球からカーソルまでの最小距離(px)。
 
@@ -101,8 +101,6 @@ const CUE_LOOK_KEY_STEP: float = 0.15
 const CUE_AIM_SENSITIVITY: float = 0.0003
 ## 3Dキュー操作モード: ドラッグ1pxあたりの撞点の移動量(撞点 -1〜1 に対して。ユーザー指示で細かく。以前は 0.004)。
 const CUE_SHIFT_SENSITIVITY: float = 0.0025
-## 3Dキュー操作モード: マウスの上下移動1pxあたりの撞点Yの変化(ドラッグより控えめ。ユーザー指示で細かく。以前は 0.0016)。
-const CUE_TIP_Y_SENSITIVITY: float = 0.001
 ## 3Dキュー操作モード: 中ボタンドラッグ1pxあたりの、支点まわりのキューの回転(ラジアン)。
 ## 手元が 1px あたり約0.025px(ゲーム内)動く量。支点が中央なので先端も同じだけ逆へ振れる。
 const CUE_PIVOT_SENSITIVITY: float = 0.00016
@@ -111,9 +109,10 @@ const CUE_PIVOT_SENSITIVITY: float = 0.00016
 const CUE_ELEVATION_SENSITIVITY: float = 0.15
 ## トラックパッド2本指の上下1あたりのキューの角度の変化(度)。
 const CUE_ELEVATION_PAN_SENSITIVITY: float = 0.75
-## キューの角度の図(CueElevationView)の置き場所(POWER モジュールの上。3D画面の中央の手球にかからない)。
-const ELEVATION_VIEW_RECT: Rect2 = Rect2(758.0, 316.0, 190.0, 84.0)
-## 角度の矢印ボタン1回・W/S キー1回(押しっぱなしで連続)で変える角度(度)。Alt で W/S は1/4。
+## キューの角度の図(CueElevationView)の置き場所(画面右の、台(マップ)の外の列。REFRAIN のツールバーの下、POWER モジュールの上。
+## ユーザー指示: 台を隠さない。以前は POWER の上で、右下のポケットにかかっていた)。
+const ELEVATION_VIEW_RECT: Rect2 = Rect2(818.0, 258.0, 136.0, 140.0)
+## 角度の矢印ボタン1回・E/Q キー1回(押しっぱなしで連続)で変える角度(度)。Alt で E/Q は1/4。
 const ELEVATION_BUTTON_STEP_DEG: float = 5.0
 const ELEVATION_KEY_STEP_DEG: float = 1.0
 ## 支点(ブリッジ)の位置: キュー先端からキュー全長のこの割合だけ手前。0.5 = キューの中央。
@@ -244,6 +243,8 @@ var _review_panel: ReviewPanel = null
 ## (x < 0 なら戻らない)。
 var _try_data: ShotData = null
 var _review_return: Vector2i = Vector2i(-1, 0)
+## REFRAIN の LAYOUT(配置の記録)の画面。
+var _layout_panel: LayoutPanel = null
 @onready var _match_review: MatchReview = $"../MatchReview"
 
 
@@ -292,6 +293,17 @@ func _ready() -> void:
 	_refrain_toolbar.apply_pressed.connect(_confirm_apply_refrain)
 	_refrain_apply_dialog.confirmed.connect(_apply_refrain)
 	_refrain_toolbar.trails_toggled.connect(_refrain.set_trails_visible)
+	_refrain_toolbar.slow_pressed.connect(_refrain.cycle_slow)
+	_refrain_toolbar.pause_pressed.connect(_toggle_refrain_pause)
+	_refrain_toolbar.step_pressed.connect(_step_refrain_frame)
+	_refrain_toolbar.layout_pressed.connect(_open_layout_panel)
+	_layout_panel = (load("res://scenes/ui/layout_panel.tscn") as PackedScene).instantiate() as LayoutPanel
+	add_child(_layout_panel)
+	_layout_panel.save_requested.connect(_save_layout)
+	_layout_panel.load_requested.connect(_load_layout)
+	_refrain_panel.layout_requested.connect(func() -> void:
+		_refrain_panel.close()
+		_open_layout_panel())
 	_build_refrain_halo()
 	_build_elevation_view()
 	_ai.aim_requested.connect(_on_ai_aim)
@@ -310,14 +322,11 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _stroke.is_active():
-		_stroke.advance(delta)
-		var impact_shot: ShotData = _stroke.consume_impact_shot()
-		if impact_shot != null:
-			_shot_controller.fire(impact_shot)
-		if not _stroke.is_active():
-			# 3Dでは照準は常に固定扱い(マウスに追従させない)
-			aim_locked = _view_mode.is_3d
+	# REFRAIN の SLOW・一時停止: ストロークの演出も同じ速さで(一時停止中は STEP で進める)
+	_advance_stroke(0.0 if _physics.playback_paused else delta * _physics.playback_scale)
+	# 一時停止はショット中だけ。止まったら(コマ送りで止まりきったときなど)戻す
+	if _refrain.is_paused() and not _stroke.is_active() and not _physics.is_any_moving():
+		_refrain.set_paused(false)
 	_game.set_cue_animating(_stroke.is_active())
 	_update_cue_ball_hold()
 	_update_refrain_attention(delta)
@@ -325,6 +334,8 @@ func _process(delta: float) -> void:
 		_refrain_toolbar.set_status(_refrain.position, _refrain.timeline.size(), _refrain.mode_index,
 				_refrain.replay_step, _refrain.attempts.size(), _refrain.can_back(), _refrain.can_forward(),
 				_refrain.can_apply() and not _stroke.is_active() and not _match.is_match())
+		_refrain_toolbar.set_playback(_refrain.slow_scale(), _refrain.is_paused(), _shot_in_motion())
+		_refrain_toolbar.set_replay_enabled(_refrain.can_replay())
 	_advance_cue_swap(delta)
 	if _return_to_play_cue and _can_change_cue():
 		_return_to_play_cue = false
@@ -423,8 +434,9 @@ func _input_3d(event: InputEvent) -> bool:
 		# Ctrl+左ドラッグは中ボタンドラッグと同じ(ユーザー指示)
 		var middle_drag: bool = (motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE) != 0 \
 				or (_ctrl_drag and (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0)
-		# 俯瞰中の中ボタンドラッグは、キュー操作モードでも視点(台の周り)を回す
-		if overview and middle_drag:
+		var right_drag: bool = (motion.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0 and (_looking or _orbiting)
+		# 俯瞰中の中ボタン・右ドラッグは、キュー操作モードでも視点(台の周り)を回す
+		if overview and (middle_drag or right_drag):
 			_view3d.orbit_camera(-rel.x * ORBIT_DRAG_SENSITIVITY * fine, rel.y * ORBIT_DRAG_SENSITIVITY * fine)
 			return true
 		if mouse_aiming:
@@ -445,9 +457,8 @@ func _input_3d(event: InputEvent) -> bool:
 					_shift_cue(Vector2(rel.x, -rel.y) * CUE_SHIFT_SENSITIVITY * fine)
 			else:
 				# 左右: 右へ動かすと、後ろから見て右へ回る(画面座標は Y が下向きなので + 回転)
+				# 上下は何もしない(ユーザー指示 案1: 照準を合わせている間に撞点がずれないように。撞点は左ドラッグ・WASD・SPIN)
 				aim_direction = aim_direction.rotated(rel.x * CUE_AIM_SENSITIVITY * fine)
-				# 上下: 上へ動かすと先端が上がる(撞点のYが増える)
-				_shift_cue(Vector2(0.0, -rel.y * CUE_TIP_Y_SENSITIVITY * fine))
 			return true
 		if _left_pressed:
 			_left_drag += rel.length()
@@ -487,8 +498,9 @@ func _input_3d(event: InputEvent) -> bool:
 		if button.button_index == MOUSE_BUTTON_MIDDLE:
 			_orbiting = false
 			_looking = false
-		elif button.button_index == MOUSE_BUTTON_RIGHT and _looking:
+		elif button.button_index == MOUSE_BUTTON_RIGHT and (_looking or _orbiting):
 			_looking = false
+			_orbiting = false
 			return true
 		elif button.button_index == MOUSE_BUTTON_LEFT and _left_pressed:
 			_left_pressed = false
@@ -534,21 +546,30 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_timeline_forward()
 			return
+		if _refrain.mode_active and key.keycode == KEY_P and not key.echo:
+			_toggle_refrain_pause()  # P: 一時停止 / 再開
+			return
+		if _refrain.mode_active and key.keycode == KEY_PERIOD:
+			_step_refrain_frame()  # .: コマ送り(押しっぱなしで連続)
+			return
 		if _view_mode.is_3d and mouse_aiming and _is_arrow_key(key.keycode):
 			_look_with_key(key.keycode)  # 押しっぱなしで連続
 			return
 		if _view_mode.is_3d and (key.keycode == KEY_UP or key.keycode == KEY_DOWN):
 			_view3d.adjust_camera_pitch(1 if key.keycode == KEY_UP else -1)  # 押しっぱなしで連続
 			return
-		if (key.keycode == KEY_W or key.keycode == KEY_S) and not key.ctrl_pressed and not key.meta_pressed:
-			# W / S: キューを立てる・寝かせる(押しっぱなしで連続。ブラウザでも使える操作として追加)
+		var plain_key: bool = not key.ctrl_pressed and not key.meta_pressed
+		if (key.keycode == KEY_E or key.keycode == KEY_Q) and plain_key:
+			# E / Q: キューを立てる・寝かせる(押しっぱなしで連続。ユーザー指示 案1で W/S から移した)
 			var key_step: float = ELEVATION_KEY_STEP_DEG * (FINE_FACTOR if key.alt_pressed else 1.0)
-			_step_elevation(key_step if key.keycode == KEY_W else -key_step)
+			_step_elevation(key_step if key.keycode == KEY_E else -key_step)
 			return
-		if (key.keycode == KEY_A or key.keycode == KEY_D) and not key.ctrl_pressed and not key.meta_pressed:
-			# A / D: 撞点を左右へ動かす(押しっぱなしで連続。ユーザー指示)
+		if key.keycode in [KEY_W, KEY_A, KEY_S, KEY_D] and plain_key:
+			# WASD: 撞点を上下左右へ動かす(押しっぱなしで連続。ユーザー指示 案1)
 			var tip_step: float = SPIN_KEY_STEP * (FINE_FACTOR if key.alt_pressed else 1.0)
-			_on_spin_step(Vector2(tip_step if key.keycode == KEY_D else -tip_step, 0.0))
+			var tip_dir: Vector2 = {KEY_W: Vector2.UP, KEY_S: Vector2.DOWN, KEY_A: Vector2.LEFT, KEY_D: Vector2.RIGHT}[key.keycode]
+			# 撞点の Y は上が + (画面の向きと逆)
+			_on_spin_step(Vector2(tip_dir.x, -tip_dir.y) * tip_step)
 			return
 		if key.echo:
 			return
@@ -608,7 +629,9 @@ func _unhandled_press_3d(mouse: InputEventMouseButton) -> void:
 		MOUSE_BUTTON_MIDDLE:
 			_orbiting = not mouse_aiming
 		MOUSE_BUTTON_RIGHT:
+			# 右ドラッグ = 視点(ユーザー指示 案1: どのモードでも同じ。視点モードは回り込み、キュー操作モードは見回す)
 			_looking = mouse_aiming
+			_orbiting = not mouse_aiming
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			var wheel_dir: float = -1.0 if mouse.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
 			var shift_held: bool = Input.is_key_pressed(KEY_SHIFT)
@@ -726,12 +749,12 @@ func _apply_elevation_preset() -> void:
 	_elevations[cue_kind] = clampf(target, 0.0, CueType.max_elevation(cue_kind))
 
 
-## キューの角度を変えられるか(矢印ボタン・W/S キー)。キュー操作モードでなくてもよい(SPIN の矢印と同じ)。
+## キューの角度を変えられるか(矢印ボタン・E/Q キー)。キュー操作モードでなくてもよい(SPIN の矢印と同じ)。
 func _can_adjust_elevation() -> bool:
 	return can_elevate_cue() and not _stroke.is_active() and not _gauge.running and _player_can_shoot()
 
 
-## 矢印ボタン・W/S キーでキューの角度を step 度だけ変える。
+## 矢印ボタン・E/Q キーでキューの角度を step 度だけ変える。
 func _step_elevation(step: float) -> void:
 	if not _can_adjust_elevation():
 		return
@@ -1071,6 +1094,111 @@ func _on_refrain_exit_requested() -> void:
 	_exit_refrain()
 
 
+## ストロークの演出を dt 秒進め、先端が当たったら Shot Controller に打たせる。
+func _advance_stroke(dt: float) -> void:
+	if not _stroke.is_active():
+		return
+	_stroke.advance(dt)
+	var impact_shot: ShotData = _stroke.consume_impact_shot()
+	if impact_shot != null:
+		_shot_controller.fire(impact_shot)
+	if not _stroke.is_active():
+		# 3Dでは照準は常に固定扱い(マウスに追従させない)
+		aim_locked = _view_mode.is_3d
+
+
+## ショット中(ストロークの演出〜ボールが止まるまで)か。
+func _shot_in_motion() -> bool:
+	return _stroke.is_active() or _physics.is_any_moving()
+
+
+## REFRAIN の PAUSE / P: ショット中なら一時停止、止まっていれば再開する。
+func _toggle_refrain_pause() -> void:
+	if not _refrain.mode_active:
+		return
+	if _refrain.is_paused():
+		_refrain.set_paused(false)
+	elif _shot_in_motion():
+		_refrain.set_paused(true)
+
+
+## REFRAIN の STEP / .: 一時停止中にコマ送りする(ストロークの演出中ならその演出を進める)。
+func _step_refrain_frame() -> void:
+	if not _refrain.mode_active or not _refrain.is_paused():
+		return
+	if _stroke.is_active():
+		_advance_stroke(RefrainManager.STEP_SECONDS)
+	else:
+		_refrain.step_frame()
+
+
+## LAYOUT の画面を開く。本番では REFRAIN メニューから(対戦中は振り返りの TRY の中だけ)。
+func _open_layout_panel() -> void:
+	if _match.is_match() and not _refrain.mode_active:
+		return
+	var note: String
+	if _refrain.review_mode:
+		note = tr("LOAD IS NOT AVAILABLE IN TRY PRACTICE.")
+	elif _refrain.mode_active:
+		note = tr("LOAD REPLACES THE PRACTICE TIMELINE.")
+	else:
+		note = tr("LOAD STARTS REFRAIN FROM THE LAYOUT.")
+	_layout_panel.set_state(_can_save_layout(), _can_load_layout(), _refrain.mode_active, note)
+	_open_panel(_layout_panel)
+
+
+## 今の盤面を保存できるか(ボールが止まっていて、手球が台の上)。
+func _can_save_layout() -> bool:
+	var cue_ball: BallState = _physics.get_ball(0)
+	return not _shot_in_motion() and cue_ball != null and not cue_ball.is_pocketed and not _game.cue_ball_held
+
+
+## 保存した盤面から練習を始められるか。
+func _can_load_layout() -> bool:
+	if _refrain.review_mode:
+		return false
+	if _refrain.mode_active:
+		return true
+	return not _match.is_match() and not _shot_in_motion() and _match.is_human_turn()
+
+
+func _save_layout(slot: int) -> void:
+	if not _can_save_layout():
+		return
+	LayoutStore.save_slot(slot, _game.capture_snapshot())
+	_layout_panel.refresh()
+
+
+## 保存した盤面 slot から REFRAIN の練習を始める(モード中ならタイムラインを置き換える)。
+func _load_layout(slot: int) -> void:
+	var entry: Dictionary = LayoutStore.load_slot(slot)
+	if entry.is_empty() or not _can_load_layout():
+		return
+	_layout_panel.close()
+	_stop_for_refrain()
+	var snapshot: Dictionary = entry["snapshot"]
+	if not _refrain.start_from_layout(snapshot, _live_ui_state()):
+		return
+	# ブレイク前の盤面なら BREAK キュー、そうでなければ PLAY(BREAK のままにしない)
+	_is_break_shot = bool(snapshot.get("break_pending", false))
+	_return_to_play_cue = false
+	if _is_break_shot:
+		_apply_shot_kind(CueType.Kind.BREAK)
+	elif cue_kind == CueType.Kind.BREAK:
+		_apply_shot_kind(CueType.Kind.PLAY)
+	aim_locked = true
+	_power_known = false
+	_clear_foul_banner()
+	_view3d.reset_camera_orbit()
+
+
+## キューの種類を、持ち替えの演出なしで替える。
+func _apply_shot_kind(kind: CueType.Kind) -> void:
+	cue_kind = kind
+	_cue_swap_time = -1.0
+	_apply_cue_visual(cue_kind)
+
+
 ## 操作中のものをすべて止める(REFRAIN で盤面を入れ替える前)。
 func _stop_for_refrain() -> void:
 	_set_holding_cue(false)
@@ -1079,6 +1207,7 @@ func _stop_for_refrain() -> void:
 	_stroke.cancel()
 	_game.set_cue_animating(false)
 	_auto_overview = false
+	_refrain.set_paused(false)
 
 
 ## 照準・撞点・キューを ShotData に合わせる(持ち替えの演出なし)。
@@ -1148,6 +1277,7 @@ func _timeline_back() -> void:
 	if not _refrain.mode_active:
 		return
 	_stop_for_refrain()
+	_match.reset_try_turn()
 	if _refrain.back():
 		_sync_to_timeline(false)
 
@@ -1157,6 +1287,7 @@ func _timeline_forward() -> void:
 	if not _refrain.mode_active or not _refrain.can_forward():
 		return
 	_stop_for_refrain()
+	_match.reset_try_turn()
 	if _refrain.forward():
 		_sync_to_timeline(true)
 
@@ -1190,6 +1321,7 @@ func _replay() -> void:
 	if not _refrain.mode_active:
 		return
 	_stop_for_refrain()
+	_match.reset_try_turn()
 	var shot: Dictionary = _refrain.start_replay()
 	if shot.is_empty():
 		return
@@ -1296,7 +1428,7 @@ func _on_refrain_mode_changed(active: bool) -> void:
 ## SETTINGS / REFRAIN 画面を開く。操作中のキュー・ゲージは解除する(開いている間はゲームが止まる)。
 func _open_panel(panel: ModalPanel) -> void:
 	if _settings_panel.is_open() or _refrain_panel.is_open() or _refrain_apply_dialog.is_open() \
-			or (_review_panel != null and _review_panel.is_open()):
+			or (_review_panel != null and _review_panel.is_open()) or (_layout_panel != null and _layout_panel.is_open()):
 		return
 	if panel == _refrain_panel and _match.is_match():
 		return  # AI 対戦中は REFRAIN を使わない(振り返りはラックの決着後の REVIEW)
@@ -1529,8 +1661,8 @@ func _refresh_labels() -> void:
 		_aim_state_label.text = "IN HAND  CLICK CUE BALL"
 	elif _view_mode.is_3d:
 		_aim_state_label.text = (
-				(("CUE  DRAG:SPIN  MID:TURN/ANGLE" if can_elevate_cue() else "CUE  DRAG:SPIN  MID:PIVOT")
-						if mouse_aiming else "VIEW  MID-DRAG  CLICK:CUE"))
+				(("CUE  WASD:SPIN  Q/E:ANGLE" if can_elevate_cue() else "CUE  WASD/DRAG:SPIN")
+						if mouse_aiming else "VIEW  R-DRAG:TURN  CLICK:CUE"))
 	elif not _can_cue_in_2d():
 		_aim_state_label.text = "MAP  CLICK TABLE: 3D CUE"
 	else:

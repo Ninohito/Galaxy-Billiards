@@ -114,7 +114,7 @@ func _ready() -> void:
 
 
 func level_params() -> Dictionary:
-	return PARAMS[clampi(_match.ai_level, 0, LEVEL_NAMES.size() - 1)]
+	return PARAMS[clampi(_match.effective_ai_level(), 0, LEVEL_NAMES.size() - 1)]
 
 
 func _process(delta: float) -> void:

@@ -67,6 +67,10 @@ var _drop: PocketDrop.Tracker = PocketDrop.Tracker.new()
 
 
 ## 物理状態を関連付ける。以降、毎フレーム位置・向き・表示/非表示を追従する。
+## 再生の速さを読む物理(読むだけ。無ければ等速)。
+var playback: BilliardPhysicsWorld = null
+
+
 func bind_state(state: BallState) -> void:
 	_state = state
 	ball_id = state.ball_id
@@ -75,7 +79,8 @@ func bind_state(state: BallState) -> void:
 
 
 func _process(delta: float) -> void:
-	_sync_from_state(delta)
+	# REFRAIN の SLOW・一時停止に合わせて、落ちる動きも遅く・止める
+	_sync_from_state(delta if playback == null else playback.display_delta(delta))
 
 
 func _sync_from_state(delta: float = 0.0) -> void:

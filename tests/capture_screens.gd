@@ -74,6 +74,7 @@ func _run() -> void:
 	await _frames(5)
 	var ui: UIController = main.get_node("GameUI")
 	ui._enter_refrain(1)
+	(main.get_node("RefrainManager") as RefrainManager).cycle_slow()  # ツールバーに SLOW 1/2 を出す
 	await _frames(20)
 	_save("trails_2d")
 	view_mode.set_3d(true)
@@ -86,6 +87,16 @@ func _run() -> void:
 	await _frames(20)
 	_save("refrain_menu")
 	(main.get_node("GameUI/RefrainPanel") as Node).call("close")
+	# LAYOUT(配置の記録)の画面: 2つの枠に保存した状態(テスト用のファイル)
+	LayoutStore.path = "user://capture_layouts.cfg"
+	LayoutStore.save_slot(0, game.capture_snapshot())
+	LayoutStore.save_slot(2, game.capture_snapshot())
+	ui._open_layout_panel()
+	await _frames(10)
+	_save("refrain_layout")
+	ui._layout_panel.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(LayoutStore.path))
+	LayoutStore.path = "user://layouts.cfg"
 	var dialog: Node = main.get_node("GameUI/RefrainApplyDialog")
 	dialog.call("set_message", tr("THE RESULT ON THE TABLE BECOMES THE GAME.\nREFRAIN ENDS.") + "\n"
 			+ tr("%d LATER SHOTS IN THE GAME ARE DISCARDED.") % 2)

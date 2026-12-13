@@ -8,6 +8,8 @@ extends ModalPanel
 
 signal shot_selected(index: int)
 signal exit_requested
+## LAYOUT(配置の記録)の画面を開きたい。
+signal layout_requested
 
 const SLOT_COUNT: int = 3
 ## ADVICE の並び(窓の中の y、px)。
@@ -31,6 +33,7 @@ var _advice_prev: Button = null
 var _advice_next: Button = null
 var _advice_title: Label = null
 var _advice_body: Label = null
+var _layout_button: Button = null
 
 @onready var _exit_button: Button = $Window/ExitButton
 @onready var _window_panel: Panel = $Window
@@ -46,6 +49,15 @@ func _ready() -> void:
 		button.pressed.connect(func() -> void: shot_selected.emit(i + 1))
 	_exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	_build_advice()
+	# LAYOUT: 保存した配置から練習を始める・今の盤面を保存する
+	_layout_button = Button.new()
+	_layout_button.text = "LAYOUT"
+	_layout_button.focus_mode = Control.FOCUS_NONE
+	_layout_button.position = Vector2(203.0, 8.0)
+	_layout_button.size = Vector2(98.0, 20.0)
+	_layout_button.pressed.connect(func() -> void: layout_requested.emit())
+	_window_panel.add_child(_layout_button)
+	RefrainStyle.apply_button(_layout_button, false)
 
 
 func _build_advice() -> void:
@@ -157,6 +169,7 @@ func set_mode(active: bool, index: int) -> void:
 	RefrainStyle.apply_panel(_window_panel, active)
 	RefrainStyle.apply_button(_exit_button, active)
 	RefrainStyle.apply_button($Window/CloseButton as Button, active)
+	RefrainStyle.apply_button(_layout_button, active)
 	RefrainStyle.apply_label($Window/Title as Label, active)
 	RefrainStyle.apply_label($Window/Hint as Label, active, true)
 	RefrainStyle.apply_label($Window/Footer as Label, active, true)

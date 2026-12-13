@@ -340,13 +340,15 @@ func project_ball(state: BallState) -> Variant:
 func _process(delta: float) -> void:
 	if _physics == null:
 		return
+	# REFRAIN の SLOW・一時停止に合わせて、落ちる動きも遅く・止める
+	var ball_delta: float = _physics.display_delta(delta)
 	if not _active:
 		# 2D表示中も落ちる動きの状態だけは追う(3Dへ戻したときに古い落下を出さない)
 		if _same_balls(_physics.balls):
 			for i in range(_bound.size()):
-				_drop_trackers[i].update(_bound[i], delta)
+				_drop_trackers[i].update(_bound[i], ball_delta)
 		return
-	_sync_balls(delta)
+	_sync_balls(ball_delta)
 	var cue: BallState = _physics.get_ball(0)
 	# ボールが動いている間はカメラの中心を止め、止まったら新しい手球の真後ろへ回り込む
 	var moving: bool = _physics.is_any_moving()

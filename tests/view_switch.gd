@@ -118,9 +118,41 @@ func _run() -> void:
 		root.push_input(move, true)
 		await _frames(1)
 		_check(ui.aim_direction != aim_now, "3D: moving the mouse turns the cue without the lock")
+		# 上下の移動では撞点は動かない(ユーザー指示 案1: 照準を合わせている間に撞点がずれないように)
+		var tip_now: float = ui.spin_y
+		var aim_before_vertical: Vector2 = ui.aim_direction
+		var up_move: InputEventMouseMotion = move.duplicate()
+		up_move.relative = Vector2(0.0, -60.0)
+		up_move.screen_relative = Vector2(0.0, -60.0)
+		root.push_input(up_move, true)
+		await _frames(1)
+		_check(ui.spin_y == tip_now and ui.aim_direction == aim_before_vertical, "3D: moving the mouse up and down does not move the tip")
 		_click(on_table)
 		await _frames(2)
 		_check(not ui.mouse_aiming and not ui.cue_mode_uncaptured, "3D: a click leaves cue mode")
+
+	# 視点モードの右ドラッグは視点を回す(ユーザー指示 案1: キュー操作モードと同じく右ドラッグ = 視点)
+	var rig: CameraRig3D = tv3._camera
+	var yaw_before: float = rig._yaw_offset
+	var right_press: InputEventMouseButton = InputEventMouseButton.new()
+	right_press.button_index = MOUSE_BUTTON_RIGHT
+	right_press.pressed = true
+	right_press.position = Vector2(480.0, 200.0)
+	right_press.global_position = right_press.position
+	root.push_input(right_press, true)
+	var right_move: InputEventMouseMotion = InputEventMouseMotion.new()
+	right_move.position = right_press.position
+	right_move.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	right_move.relative = Vector2(60.0, 0.0)
+	right_move.screen_relative = Vector2(60.0, 0.0)
+	root.push_input(right_move, true)
+	var right_release: InputEventMouseButton = right_press.duplicate()
+	right_release.pressed = false
+	right_release.button_mask = 0
+	root.push_input(right_release, true)
+	await _frames(2)
+	_check(not ui.mouse_aiming and not is_equal_approx(rig._yaw_offset, yaw_before),
+			"3D: right drag turns the view (%.3f -> %.3f)" % [yaw_before, rig._yaw_offset])
 
 	# Shift の俯瞰中はマップ表示を隠す(3D)
 	await _frames(2)

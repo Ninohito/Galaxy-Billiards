@@ -165,6 +165,7 @@ func _planner_rates() -> void:
 		var planned_foul: int = 0
 		var jumps: int = 0
 		var jump_made: int = 0
+		var kicks: int = 0
 		var candidates: int = 0
 		var usec: int = 0
 		var max_usec: int = 0
@@ -183,6 +184,8 @@ func _planner_rates() -> void:
 			max_usec = maxi(max_usec, spent)
 			candidates += planner.result_count()
 			var top: Dictionary = planner.best_result()
+			if not top.is_empty() and bool(top.get("kick", false)):
+				kicks += 1
 			if not top.is_empty() and bool(top["legal"]) and not (top["pocketed"] as Array).is_empty():
 				planned_made += 1
 			if top.is_empty() or not bool(top["legal"]):
@@ -219,9 +222,9 @@ func _planner_rates() -> void:
 		print("  %-6s%s pot %4.1f%% no-touch %4.1f%% scratch %4.1f%% short %4.1f%% entry %3.0f px/s (of %d tries)" % [AiPlayer.LEVEL_NAMES[level], " slow" if slow else "     ",
 				100.0 * trial_pots / trials_total, 100.0 * no_touch / trials_total, 100.0 * scratch / trials_total,
 				100.0 * trial_short / trials_total, entry_sum / maxf(float(entry_n), 1.0) / TableGeometry.WORLD_SCALE, trials_total])
-		print("  %-6s made %2d%%  foul %2d%%  (planned: pocket %2d%% foul %2d%%)  jumps %d (in %d)  candidates %.1f  think avg %.0f ms max %.0f ms" % [
+		print("  %-6s made %2d%%  foul %2d%%  (planned: pocket %2d%% foul %2d%%)  jumps %d (in %d) kicks %d  candidates %.1f  think avg %.0f ms max %.0f ms" % [
 				AiPlayer.LEVEL_NAMES[level], roundi(100.0 * made / BOARDS), roundi(100.0 * fouls / BOARDS),
-				roundi(100.0 * planned_made / BOARDS), roundi(100.0 * planned_foul / BOARDS), jumps, jump_made, float(candidates) / BOARDS, usec / 1000.0 / BOARDS, max_usec / 1000.0])
+				roundi(100.0 * planned_made / BOARDS), roundi(100.0 * planned_foul / BOARDS), jumps, jump_made, kicks, float(candidates) / BOARDS, usec / 1000.0 / BOARDS, max_usec / 1000.0])
 	# 手前を塞がれた盤面: 手球・塞ぐ球・的球を一直線に、的球はポケットの近く(ジャンプで入れられるか)
 	var blocked_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	blocked_rng.seed = 21
@@ -231,6 +234,7 @@ func _planner_rates() -> void:
 		var p2: Dictionary = AiPlayer.PARAMS[level]
 		var tries: int = 0
 		var jumped: int = 0
+		var kicked: int = 0
 		var potted: int = 0
 		var legal_count: int = 0
 		blocked_rng.seed = 21
@@ -256,6 +260,7 @@ func _planner_rates() -> void:
 			var data: ShotData = planner.best()
 			if data == null:
 				continue
+			kicked += 1 if bool(planner.best_result().get("kick", false)) else 0
 			var shot: ShotData = player.with_error(data, p2)
 			jumped += 1 if shot.cue_kind == CueType.Kind.JUMP else 0
 			var result: Dictionary = _play(check_world, board, shot)
@@ -263,9 +268,11 @@ func _planner_rates() -> void:
 				legal_count += 1
 				if (result["pocketed"] as Array).has(1):
 					potted += 1
-		print("  blocked path %-6s: boards %d, chose jump %d, legal %d, potted %d" % [AiPlayer.LEVEL_NAMES[level], tries, jumped, legal_count, potted])
-		if level == AiPlayer.Level.HARD:
-			_check(jumped >= tries / 2 and potted >= tries / 3, "HARD jumps over a blocker and pots often")
+		print("  blocked path %-6s: boards %d, chose jump %d, kick %d, legal %d, potted %d" % [AiPlayer.LEVEL_NAMES[level], tries, jumped, kicked, legal_count, potted])
+		# ジャンプは最後の手で、塞がれたときはクッション越しに当てる(ユーザー指示)
+		_check(kicked >= tries * 2 / 3 and jumped <= tries / 4 and legal_count >= tries - 2,
+				"%s: a blocked path is solved mostly by kicking (kick %d, jump %d, legal %d/%d)" % [
+				AiPlayer.LEVEL_NAMES[level], kicked, jumped, legal_count, tries])
 	# 手球の置き場所
 	var rng2: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng2.seed = 3
@@ -545,12 +552,51 @@ func _match_flow() -> void:
 	refrain.back()
 	ui.call("_sync_to_timeline", false)
 	_check(ui.aim_direction.is_equal_approx(option_data.aim_direction.normalized()), "going back keeps the other way's aim")
+	# TRY の練習: CPU の強さ(練習の中だけ)・CPU に打たせる・交代制
+	var live_level: int = match_manager.ai_level
+	_check(not match_manager.try_alternate and match_manager.try_ai_level == live_level and match_manager.is_human_turn(),
+			"TRY starts on your turn, turns off, CPU at the match level")
+	(hud.get("_try_level") as Button).pressed.emit()
+	_check(match_manager.try_ai_level == (live_level + 1) % 3 and match_manager.ai_level == live_level
+			and match_manager.effective_ai_level() == match_manager.try_ai_level,
+			"the level button changes only the practice CPU")
+	var try_shots: int = review.shots.size()
+	before = _evaluated.size()
+	(hud.get("_try_cpu") as Button).pressed.emit()
+	_check(match_manager.is_ai_turn() and not ui.call("_player_can_shoot"), "LET CPU SHOOT hands the turn to the CPU")
+	frames = 0
+	Engine.time_scale = 4.0
+	while _evaluated.size() == before and frames < 4000:
+		await process_frame
+		frames += 1
+	Engine.time_scale = 1.0
+	await process_frame
+	_check(_evaluated.size() > before and match_manager.try_current == MatchManager.HUMAN and match_manager.is_human_turn(),
+			"the CPU shoots once and, with turns off, gives the turn back")
+	_check(match_manager.scores == scores_before and match_manager.rack_over and review.shots.size() == try_shots
+			and refrain.mode_active, "the CPU's practice shot does not count")
+	# 交代制: 空振り(ファウル)すると CPU の番になる。タイムラインを戻すとあなたの番に戻る
+	(hud.get("_try_turns") as Button).pressed.emit()
+	_check(match_manager.try_alternate, "the TURNS button turns alternating on")
+	gm.ball_in_hand = false
+	var away: Vector2 = -(phys.get_ball(1).position - phys.get_ball(0).position).normalized()
+	ai.set_process(false)  # CPU が打ち始めないように止めて手番だけ見る
+	await _human_shot(sc, away.rotated(0.3), 0.15)
+	await process_frame
+	_check(match_manager.try_current == MatchManager.AI and match_manager.is_ai_turn(),
+			"with turns on, a foul in practice passes the turn to the CPU")
+	ui.call("_timeline_back")
+	_check(match_manager.try_current == MatchManager.HUMAN, "moving the timeline gives the turn back to you")
+	ai.set_process(true)
 	panel.call("_select", 0)
 	(hud.get("_try_back") as Button).pressed.emit()  # 練習の枠の BACK TO REVIEW
 	await _frames(3)
 	_check(not refrain.mode_active and phys.get_ball(0).position.is_equal_approx(live_cue) and panel.is_open()
 			and panel.current_state() == Vector2i(0, 0) and (hud.get("_result_panel") as Panel).visible
 			and not (hud.get("_try_panel") as Panel).visible, "BACK TO REVIEW on the TRY card returns to the review")
+	_check(not match_manager.try_alternate and match_manager.try_current == MatchManager.HUMAN
+			and match_manager.effective_ai_level() == live_level and not match_manager.is_ai_turn(),
+			"leaving TRY resets the practice turn, turns and level")
 	panel.close()
 	_option_checks()
 	# 当たる・入るショットは記録されても、差が小さければ選ばれない(どれも選ばれなければその旨)
@@ -581,7 +627,7 @@ func _match_flow() -> void:
 	_check(ai_zone != 1 and AiPlayer.break_zone(AiPlayer.break_position(ai.last_break_pattern)) == ai_zone,
 			"AI breaks from a different zone and the cue ball was placed there")
 
-	# 手前を塞がれた盤面で、AI(HARD)が JUMP キューに持ち替えて跳ぶ(UI のストロークを経て)
+	# 手前を塞がれた盤面で、AI(HARD)が正しく当てる(クッション越しが多い。ジャンプなら JUMP キューに持ち替えて跳ぶ)
 	match_manager.start_vs_ai(AiPlayer.Level.HARD)
 	_clear_rack(gm, [1, 5])
 	var corner: PocketShape = RailGeometry.build_pockets()[5]
@@ -611,8 +657,10 @@ func _match_flow() -> void:
 	print("  AI on a blocked path: cue %s %.0f deg %d%%, airborne=%s, fouls=%s, pocketed=%s" % [
 			CueType.display_name(jump_shot.cue_kind), jump_shot.cue_elevation, roundi(jump_shot.power * 100.0),
 			airborne[0], str(_evaluated.back()), str(gm.last_pocketed_ids())])
-	_check(jump_shot.cue_kind == CueType.Kind.JUMP and airborne[0] and (ui.cue_kind == CueType.Kind.JUMP),
-			"AI jumps over a blocker in the game (JUMP cue shown in the UI)")
+	var blocked_fouls: Array = _evaluated.back()
+	_check(blocked_fouls.is_empty() and ui.cue_kind == jump_shot.cue_kind
+			and (jump_shot.cue_kind != CueType.Kind.JUMP or airborne[0]),
+			"AI hits the ball on a blocked path in the game (the UI shows its cue; a jump is airborne)")
 
 	# AI どうしで最後まで(止まらないこと)
 	match_manager.start_vs_ai(AiPlayer.Level.HARD)

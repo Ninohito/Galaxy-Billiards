@@ -34,12 +34,13 @@ const FADE_RATE: float = 6.0
 const SHOT_ALPHA: float = 0.3
 ## これより小さい角度(度)は水平とみなして消す。
 const SHOW_MIN_DEG: float = 0.5
-## 図の領域(パネルの中の左端からの位置と幅)。左は見出しと数値。
-const DIAGRAM_LEFT: float = 64.0
+## 縦長の配置(ユーザー指示: 台を隠さないよう、画面右の台の外の列に置く): 上に見出しと数値、その下に図、
+## 下の端に矢印ボタンと「ANGLE」(縮んだときの枠)。図の領域(パネルの中の位置と大きさ)。
+const DIAGRAM_RECT: Rect2 = Rect2(4.0, 26.0, 128.0, 80.0)
 ## 矢印ボタンの位置(下げる・上げる。大きさ 20px)と、縮んだときの枠(下の端に沿う)。
-const DOWN_BUTTON_POS: Vector2 = Vector2(8.0, 58.0)
-const UP_BUTTON_POS: Vector2 = Vector2(32.0, 58.0)
-const TAB_RECT: Rect2 = Rect2(0.0, 52.0, 122.0, 32.0)
+const DOWN_BUTTON_POS: Vector2 = Vector2(8.0, 112.0)
+const UP_BUTTON_POS: Vector2 = Vector2(32.0, 112.0)
+const TAB_RECT: Rect2 = Rect2(0.0, 106.0, 136.0, 34.0)
 
 var _elevation: float = 0.0
 var _kind: CueType.Kind = CueType.Kind.PLAY
@@ -62,17 +63,17 @@ func _ready() -> void:
 	_frame.mouse_filter = Control.MOUSE_FILTER_PASS
 	_frame.gui_input.connect(_on_frame_input)
 	add_child(_frame)
-	_tab_title = _make_label(Rect2(58.0, 57.0, 60.0, 21.0), "ANGLE", TEXT_COLOR)
+	_tab_title = _make_label(Rect2(58.0, 111.0, 70.0, 21.0), "ANGLE", TEXT_COLOR)
 	_tab_title.theme_type_variation = &"HeadingLabel"
 	_title = _make_label(Rect2(8.0, 3.0, 60.0, 21.0), "ANGLE", TEXT_COLOR)
 	_title.theme_type_variation = &"HeadingLabel"
-	_value = _make_label(Rect2(8.0, 28.0, 60.0, 21.0), "", TEXT_COLOR)
+	_value = _make_label(Rect2(68.0, 3.0, 64.0, 21.0), "", TEXT_COLOR)
 	_diagram = Control.new()
 	_diagram.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# 立てたキューの手元は枠で切る
 	_diagram.clip_contents = true
-	_diagram.position = Vector2(DIAGRAM_LEFT, 4.0)
-	_diagram.size = Vector2(size.x - DIAGRAM_LEFT - 4.0, size.y - 8.0)
+	_diagram.position = DIAGRAM_RECT.position
+	_diagram.size = DIAGRAM_RECT.size
 	_diagram.draw.connect(_draw_diagram)
 	add_child(_diagram)
 	_apply_fade()

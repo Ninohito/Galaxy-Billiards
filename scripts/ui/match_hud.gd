@@ -3,8 +3,11 @@ extends Control
 ## AI 対戦の表示(読み取るだけ): 画面上の題の枠に得点、その下に手番(と続けてのファウルの回数)、
 ## ラックが決着したら画面中央に勝ち負けを出す。決着の表示をクリック / Enter で次のラック(next_rack を呼ぶ)。
 ## 決着の表示の REVIEW ボタン(または V キー)でラックの振り返り(review を呼ぶ。ReviewPanel)。
-## 振り返りの TRY で REFRAIN に入っている間は、決着の表示を隠し、練習する打ち方(set_try_hint)を画面上に出す。
+## 振り返りの TRY で REFRAIN に入っている間は、決着の表示を隠し、練習する打ち方(set_try_hint)を画面左の列に出す
+## (ユーザー指示: 台を隠さない。台(マップ)の左の外側に縦に並べる)。
 ## その枠の BACK TO REVIEW ボタンで練習を抜けて振り返りに戻る(try_back_requested。UI が EXIT REFRAIN と同じ処理をする)。
+## 枠のボタン(ユーザー指示): 手番を渡す(CPU が打つ)・交代制のオン/オフ・練習の CPU の強さ(MatchManager.hand_try_turn_to_ai など)。
+## CPU の番の間は枠を桃色にし、最初のボタンに「CPU(強さ)の番」を出す。
 
 signal try_back_requested
 ## 練習(PRACTICE)のときは何も出さず、題の枠は元の文字に戻す。
@@ -20,10 +23,13 @@ const WARN_COLOR: Color = Color(1.0, 0.55, 0.35, 1)
 const TURN_RECT: Rect2 = Rect2(330.0, 34.0, 300.0, 24.0)
 const RESULT_RECT: Rect2 = Rect2(300.0, 160.0, 360.0, 128.0)
 ## TRY の練習中に出す、練習する打ち方の枠。
-const TRY_RECT: Rect2 = Rect2(240.0, 34.0, 480.0, 44.0)
-## TRY の枠の中の、文字の幅と BACK TO REVIEW ボタン(枠の中の位置)。
-const TRY_TEXT_W: float = 334.0
-const TRY_BACK_RECT: Rect2 = Rect2(338.0, 10.0, 134.0, 24.0)
+## 画面左の列(台の左の外側。高さは中身に合わせる)。
+const TRY_POS: Vector2 = Vector2(4.0, 36.0)
+const TRY_WIDTH: float = 136.0
+## 枠の内側の余白と、行の間隔。
+const TRY_PAD: float = 5.0
+const TRY_GAP: float = 4.0
+const TRY_BUTTON_H: float = 30.0
 const TRY_BG: Color = Color(0.04, 0.12, 0.3, 1)
 const TRY_BORDER: Color = Color(0.45, 0.7, 1.0, 1)
 ## 決着の表示の中の REVIEW ボタン(枠の中の位置)。
@@ -48,6 +54,12 @@ var _try_panel: Panel
 var _try_label: Label
 var _try_text: String = ""
 var _try_back: Button
+var _try_column: VBoxContainer
+var _try_cpu: Button
+var _try_turns: Button
+var _try_level: Button
+var _try_style: StyleBoxFlat
+var _try_style_ai: StyleBoxFlat
 
 
 func setup(match_manager: MatchManager, ai: AiPlayer, title_panel: Panel, next_rack: Callable, review: Callable) -> void:
@@ -92,26 +104,31 @@ func setup(match_manager: MatchManager, ai: AiPlayer, title_panel: Panel, next_r
 	_review_button.pressed.connect(func() -> void: _review.call())
 	_result_panel.add_child(_review_button)
 	_try_panel = Panel.new()
-	_try_panel.position = TRY_RECT.position
-	_try_panel.size = TRY_RECT.size
-	_try_panel.add_theme_stylebox_override("panel", _box(TRY_BG, TRY_BORDER))
+	_try_panel.position = TRY_POS
+	_try_style = _box(TRY_BG, TRY_BORDER)
+	_try_style_ai = _box(AI_BG, AI_BORDER)
+	_try_panel.add_theme_stylebox_override("panel", _try_style)
 	_try_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_try_panel)
-	_try_label = _label(Rect2(Vector2.ZERO, Vector2(TRY_TEXT_W, TRY_RECT.size.y)))
-	_try_panel.add_child(_try_label)
-	_try_back = Button.new()
-	_try_back.text = "BACK TO REVIEW"
-	_try_back.focus_mode = Control.FOCUS_NONE
-	_try_back.position = TRY_BACK_RECT.position
-	_try_back.size = TRY_BACK_RECT.size
-	_try_back.add_theme_color_override("font_color", TEXT_COLOR)
-	_try_back.add_theme_color_override("font_hover_color", TEXT_COLOR)
-	_try_back.add_theme_color_override("font_pressed_color", TEXT_COLOR)
-	_try_back.add_theme_stylebox_override("normal", _box(Color(0.02, 0.07, 0.2, 1), TRY_BORDER))
-	_try_back.add_theme_stylebox_override("hover", _box(Color(0.08, 0.2, 0.45, 1), TRY_BORDER))
-	_try_back.add_theme_stylebox_override("pressed", _box(Color(0.08, 0.2, 0.45, 1), TRY_BORDER))
-	_try_back.pressed.connect(func() -> void: try_back_requested.emit())
-	_try_panel.add_child(_try_back)
+	var column: VBoxContainer = VBoxContainer.new()
+	column.position = Vector2(TRY_PAD, TRY_PAD)
+	column.size = Vector2(TRY_WIDTH - 2.0 * TRY_PAD, 0.0)
+	column.add_theme_constant_override("separation", int(TRY_GAP))
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_try_panel.add_child(column)
+	_try_column = column
+	_try_label = _label(Rect2())
+	_try_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_try_label.custom_minimum_size = Vector2(TRY_WIDTH - 2.0 * TRY_PAD, 0.0)
+	column.add_child(_try_label)
+	_try_back = _try_button("BACK TO REVIEW", func() -> void: try_back_requested.emit())
+	_try_cpu = _try_button("PASS TURN", func() -> void: _match.hand_try_turn_to_ai())
+	_try_turns = _try_button("", func() -> void:
+		_match.set_try_alternate(not _match.try_alternate)
+		ToggleFx.play(_try_turns))
+	_try_level = _try_button("", func() -> void:
+		_match.cycle_try_ai_level()
+		ToggleFx.play(_try_level))
 	_refresh()
 
 
@@ -128,7 +145,14 @@ func _refresh() -> void:
 	_turn_panel.visible = in_match and not _match.rack_over
 	_result_panel.visible = in_match and _match.rack_over and not _match.refrain_active()
 	_try_panel.visible = trying
-	_try_label.text = _try_text
+	# 狭い列なので、数値(強さ・撞点)は区切りごとに改行する
+	_try_label.text = _try_text.replace("  ", "\n")
+	if trying:
+		_refresh_try_buttons()
+		# 高さは中身(折り返した説明とボタン)に合わせる
+		var content: Vector2 = _try_column.get_combined_minimum_size()
+		_try_column.size = Vector2(TRY_WIDTH - 2.0 * TRY_PAD, content.y)
+		_try_panel.size = Vector2(TRY_WIDTH, content.y + 2.0 * TRY_PAD)
 	# 決着の表示が出ている間は、どこをクリックしても次のラックへ
 	mouse_filter = Control.MOUSE_FILTER_STOP if _result_panel.visible else Control.MOUSE_FILTER_IGNORE
 	if not in_match:
@@ -160,6 +184,38 @@ func _refresh() -> void:
 	var warn: bool = streak >= NineBallRules.FOULS_TO_LOSE - 1
 	var pulse: float = 0.5 + 0.5 * sin(_blink * TAU / 1.2)
 	_turn_label.add_theme_color_override("font_color", TEXT_COLOR.lerp(WARN_COLOR, pulse) if warn else TEXT_COLOR)
+
+
+## TRY の枠の下の段(CPU に打たせる・交代制・強さ)と、CPU の番の枠の色。
+func _refresh_try_buttons() -> void:
+	var level: String = tr(AiPlayer.LEVEL_NAMES[clampi(_match.try_ai_level, 0, AiPlayer.LEVEL_NAMES.size() - 1)])
+	var ai_turn: bool = _match.try_current == MatchManager.AI
+	_try_panel.add_theme_stylebox_override("panel", _try_style_ai if ai_turn else _try_style)
+	if ai_turn:
+		_try_cpu.text = tr("CPU (%s)") % level  # 考え中の文は日本語で枠に収まらないので出さない(枠の桃色で CPU の番とわかる)
+	else:
+		_try_cpu.text = tr("PASS TURN")
+	_try_cpu.disabled = not _match.can_hand_try_turn_to_ai()
+	_try_turns.text = tr("TURNS: ON") if _match.try_alternate else tr("TURNS: OFF")
+	_try_level.text = tr("CPU: %s") % level
+
+
+func _try_button(text: String, on_pressed: Callable) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(0.0, TRY_BUTTON_H)
+	button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS if not text.is_empty() else Node.AUTO_TRANSLATE_MODE_DISABLED
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color"]:
+		button.add_theme_color_override(color_name, TEXT_COLOR)
+	button.add_theme_color_override("font_disabled_color", TEXT_COLOR.darkened(0.45))
+	button.add_theme_stylebox_override("normal", _box(Color(0.02, 0.07, 0.2, 1), TRY_BORDER))
+	button.add_theme_stylebox_override("hover", _box(Color(0.08, 0.2, 0.45, 1), TRY_BORDER))
+	button.add_theme_stylebox_override("pressed", _box(Color(0.08, 0.2, 0.45, 1), TRY_BORDER))
+	button.add_theme_stylebox_override("disabled", _box(Color(0.02, 0.06, 0.15, 1), TRY_BORDER.darkened(0.5)))
+	button.pressed.connect(on_pressed)
+	_try_column.add_child(button)
+	return button
 
 
 ## 振り返りの TRY で練習する打ち方の説明(2行)。空なら出さない。
